@@ -41,13 +41,14 @@ not the original order total.
   Currency and card status are checked at payment time.
 - Cards are single-use unless their product has **Can be spent across several
   orders** checked; each card keeps the setting it was bought with. A single-use
-  card pays one order with its whole balance, so no value is left on it
-  unnoticed. While the order costs less (`order.gift_card_single_use_shortfall`),
-  it completes only if the customer waives exactly that remainder: the confirm
-  step sends it as `order[gift_card_waived_amount]`, the card records a
-  `waiver` event and `amount_waived`, and otherwise Solidus takes no payment.
-  What a waiver means to the shop, such as a donation, is up to the application.
-  The card itself also refuses any partial payment without that consent.
+  card only pays its whole remaining balance, so no value is left on it
+  unnoticed. `order.gift_card_single_use_shortfall` says what an order would
+  leave on its single-use cards. Such an order completes only if the customer
+  waives exactly that amount, sent from the confirm step as
+  `order[gift_card_waived_amount]`; otherwise Solidus takes no payment. On
+  completion the card records the waiver (`VirtualGiftCard#waive`, a `waiver`
+  event and `amount_waived`) and takes it back if the payments fail. What a
+  waiver means to the shop, such as a donation, is up to the application.
   Single-use cards are charged before multi-use ones. Refunds return to the card
   as usual; a full refund also cancels the waiver. Cards issued before this
   setting existed stay multi-use.

@@ -4,7 +4,18 @@ RSpec.describe 'Single-use gift cards' do
   let(:method) { create(:gift_card_payment_method) }
   let(:card) { create(:redeemable_virtual_gift_card, :single_use, amount: 500) }
 
-  def purchase(amount) = method.purchase(amount * 100, card.reload, currency: card.currency)
+  # Each payment attempt loads the card afresh, as Solidus does for each request.
+  def purchase(amount) = method.purchase(amount * 100, Spree::VirtualGiftCard.find(card.id), currency: card.currency)
+
+  it 'waives only part of its own balance, and only when single-use' do
+    expect(card.waive(BigDecimal(500))).to be(false)
+    expect(card.waive(BigDecimal(100))).to be_truthy
+    expect(card.reload.amount_remaining).to eq(400)
+    expect(card.cancel_waiver(BigDecimal(100))).to be_truthy
+    expect(card.reload.amount_remaining).to eq(500)
+    card.update!(multi_use: true)
+    expect(card.waive(BigDecimal(100))).to be(false)
+  end
 
   it 'refuses to pay part of its balance' do
     expect(purchase(200)).not_to be_success
@@ -69,7 +80,7 @@ RSpec.describe 'Single-use gift cards' do
       expect(card.amount_used).to eq(order.total)
       expect(card.amount_waived).to eq(shortfall)
       expect(card.amount_remaining).to eq(0)
-      expect(card.events.find_by(action: 'waiver').amount).to eq(shortfall)
+      expect(card.events.find_by(action: 'waiver')).to have_attributes(amount: shortfall, originator: order)
     end
 
     it 'refuses a waiver that does not match what the card would keep' do
@@ -77,6 +88,18 @@ RSpec.describe 'Single-use gift cards' do
       order.update!(gift_card_waived_amount: 1)
       expect(complete_payments).to be(false)
       expect(card.reload.amount_remaining).to eq(500)
+    end
+
+    it 'takes the waiver back when the payments fail' do
+      order.add_gift_card_payments
+      order.update!(gift_card_waived_amount: 500 - order.total)
+      order.update_column(:state, 'confirm')
+      allow(order).to receive(:process_payments!).and_return(false)
+      expect(complete_payments).to be(false)
+      card.reload
+      expect(card.amount_waived).to eq(0)
+      expect(card.amount_remaining).to eq(500)
+      expect(card.events.where(action: %w[waiver waiver_cancel]).count).to eq(2)
     end
 
     it 'gives the whole card back, waiver included, when the order is refunded' do

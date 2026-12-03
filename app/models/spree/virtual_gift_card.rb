@@ -12,6 +12,7 @@ class Spree::VirtualGiftCard < Spree::Base
   ADJUSTMENT_ACTION = 'adjustment'
   INVALIDATE_ACTION = 'invalidate'
   WAIVER_ACTION     = 'waiver'
+  WAIVER_CANCEL_ACTION = 'waiver_cancel'
 
   attr_accessor :action, :action_amount, :action_originator, :action_authorization_code, :imported
 
@@ -189,7 +190,7 @@ class Spree::VirtualGiftCard < Spree::Base
       authorization_code = generate_authorization_code
     end
 
-    if validate_authorization(amount, order_currency, waiver: waiver_for(options[:action_originator]))
+    if validate_authorization(amount, order_currency)
       update!({
         action: AUTHORIZE_ACTION,
         action_amount: amount,
@@ -204,20 +205,38 @@ class Spree::VirtualGiftCard < Spree::Base
     end
   end
 
-  def validate_authorization(amount, order_currency, waiver: 0)
-    errors.clear # an earlier refusal on this instance must not refuse this attempt
+  def validate_authorization(amount, order_currency)
     if !redeemable? || redeemed? || deactivated? || amount.to_d <= 0 || (order && (!order.paid? || order.canceled?))
       errors.add(:base, I18n.t('spree.virtual_gift_card.unable_to_find'))
     elsif amount_remaining.to_d < amount.to_d
       errors.add(:base, I18n.t('spree.virtual_gift_card.insufficient_funds'))
-    elsif single_use? && amount_authorized.positive?
-      errors.add(:base, I18n.t('spree.virtual_gift_card.single_use_reserved'))
-    elsif single_use? && amount.to_d != amount_remaining.to_d && amount.to_d + waiver.to_d != amount_remaining.to_d
+    elsif single_use? && amount.to_d != amount_remaining.to_d
       errors.add(:base, I18n.t('spree.virtual_gift_card.single_use_partial'))
     elsif currency != order_currency
       errors.add(:base, I18n.t('spree.virtual_gift_card.currency_mismatch'))
     end
     errors.blank?
+  end
+
+  # The customer gives up part of a single-use card's balance so that an order can spend the
+  # rest of it in full. What the waived value means to the shop is up to the application.
+  def waive(amount, originator: nil)
+    with_lock do
+      return false unless single_use? && amount.positive? && amount < amount_remaining
+
+      update!(action: WAIVER_ACTION, action_amount: amount, action_originator: originator,
+        action_authorization_code: generate_authorization_code, amount_waived: amount_waived + amount)
+    end
+  end
+
+  # Takes back a waiver whose order did not go through.
+  def cancel_waiver(amount, originator: nil)
+    with_lock do
+      return false unless amount.positive? && amount <= amount_waived
+
+      update!(action: WAIVER_CANCEL_ACTION, action_amount: amount, action_originator: originator,
+        action_authorization_code: generate_authorization_code, amount_waived: amount_waived - amount)
+    end
   end
 
   def actions
@@ -252,7 +271,6 @@ class Spree::VirtualGiftCard < Spree::Base
           amount_used: amount_used + amount,
           amount_authorized: amount_authorized - auth_event.amount
         })
-        record_waiver(options[:action_originator]) if single_use?
         authorization_code
       end
     else
@@ -311,21 +329,6 @@ class Spree::VirtualGiftCard < Spree::Base
   end
 
   private
-
-  # The customer agreed at checkout to waive exactly what the order leaves on this card.
-  def waiver_for(originator)
-    return 0 unless single_use? && originator.is_a?(Spree::Payment)
-
-    originator.order&.gift_card_waived_amount.to_d
-  end
-
-  def record_waiver(originator)
-    leftover = amount_remaining
-    return unless leftover.positive?
-
-    update!(action: WAIVER_ACTION, action_amount: leftover, action_originator: originator,
-      action_authorization_code: generate_authorization_code, amount_waived: amount_waived + leftover)
-  end
 
   def open_amount_within_range
     range = SolidusVirtualGiftCard::Config.open_amount_range
