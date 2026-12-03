@@ -26,6 +26,15 @@ describe Spree::GiftCardTemplate do
     expect(template.destroy).to be(false)
   end
 
+  it 'deletes templates that only deleted variants still use' do
+    template = described_class.create!(name: 'Retired')
+    variant = create(:variant, gift_card_template: template)
+    variant.discard
+
+    expect(template.reload.destroy).to be_truthy
+    expect(variant.reload.gift_card_template).to be_nil
+  end
+
   it 'places fields where staff put them' do
     template = described_class.new(name: 'Moved', layout: '{"code":{"x":0.6,"y":0.2,"size":0.08,"font":"sans bold","color":"#ae9ac6"}}')
 
