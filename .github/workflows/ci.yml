@@ -11,10 +11,10 @@ jobs:
         with:
           ruby-version: '4.0'
           bundler-cache: true
-      # Newer Chromium snapshots reject Capybara's session reset ("* is not a valid URL").
+      # The runner image's ChromeDriver may not match this Chrome, and then Capybara's session reset fails.
       - uses: browser-actions/setup-chrome@v1
         with:
-          chrome-version: 1761381
+          install-chromedriver: true
       # CardImage draws with libvips; fonts give it a sans and a monospace face.
       - run: sudo apt-get update && sudo apt-get install -y libvips42 fonts-dejavu-core
       - run: bundle exec rake extension:test_app
