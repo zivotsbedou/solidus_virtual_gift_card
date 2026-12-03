@@ -7,14 +7,14 @@ RSpec.describe 'Single-use gift cards' do
   # Each payment attempt loads the card afresh, as Solidus does for each request.
   def purchase(amount) = method.purchase(amount * 100, Spree::VirtualGiftCard.find(card.id), currency: card.currency)
 
-  it 'waives only part of its own balance, and only when single-use' do
-    expect(card.waive(BigDecimal(500))).to be(false)
-    expect(card.waive(BigDecimal(100))).to be_truthy
+  it 'records only part of its own balance as unused, and only when single-use' do
+    expect(card.record_unused(BigDecimal(500))).to be(false)
+    expect(card.record_unused(BigDecimal(100))).to be_truthy
     expect(card.reload.amount_remaining).to eq(400)
-    expect(card.cancel_waiver(BigDecimal(100))).to be_truthy
+    expect(card.cancel_unused(BigDecimal(100))).to be_truthy
     expect(card.reload.amount_remaining).to eq(500)
     card.update!(multi_use: true)
-    expect(card.waive(BigDecimal(100))).to be(false)
+    expect(card.record_unused(BigDecimal(100))).to be(false)
   end
 
   it 'refuses to pay part of its balance' do
@@ -65,7 +65,7 @@ RSpec.describe 'Single-use gift cards' do
 
     def complete_payments = order.send(:process_payments_before_complete)
 
-    it 'completes only once the customer waives the rest of the card' do
+    it 'completes only once the customer agrees to leave the rest of the card unused' do
       shortfall = 500 - order.total
       expect(order.gift_card_single_use_shortfall).to eq(shortfall)
       order.add_gift_card_payments
@@ -74,42 +74,42 @@ RSpec.describe 'Single-use gift cards' do
       expect(card.reload.amount_remaining).to eq(500)
 
       order.errors.clear
-      order.update!(gift_card_waived_amount: shortfall)
+      order.update!(gift_card_unused_amount: shortfall)
       expect(complete_payments).to be(true)
       card.reload
       expect(card.amount_used).to eq(order.total)
-      expect(card.amount_waived).to eq(shortfall)
+      expect(card.amount_unused).to eq(shortfall)
       expect(card.amount_remaining).to eq(0)
-      expect(card.events.find_by(action: 'waiver')).to have_attributes(amount: shortfall, originator: order)
+      expect(card.events.find_by(action: 'unused')).to have_attributes(amount: shortfall, originator: order)
     end
 
-    it 'refuses a waiver that does not match what the card would keep' do
+    it 'refuses an unused amount that does not match what the card would keep' do
       order.add_gift_card_payments
-      order.update!(gift_card_waived_amount: 1)
+      order.update!(gift_card_unused_amount: 1)
       expect(complete_payments).to be(false)
       expect(card.reload.amount_remaining).to eq(500)
     end
 
-    it 'takes the waiver back when the payments fail' do
+    it 'restores the unused amount when the payments fail' do
       order.add_gift_card_payments
-      order.update!(gift_card_waived_amount: 500 - order.total)
+      order.update!(gift_card_unused_amount: 500 - order.total)
       order.update_column(:state, 'confirm')
       allow(order).to receive(:process_payments!).and_return(false)
       expect(complete_payments).to be(false)
       card.reload
-      expect(card.amount_waived).to eq(0)
+      expect(card.amount_unused).to eq(0)
       expect(card.amount_remaining).to eq(500)
-      expect(card.events.where(action: %w[waiver waiver_cancel]).count).to eq(2)
+      expect(card.events.where(action: %w[unused unused_cancel]).count).to eq(2)
     end
 
-    it 'gives the whole card back, waiver included, when the order is refunded' do
+    it 'gives the whole card back, unused amount included, when the order is refunded' do
       order.add_gift_card_payments
-      order.update!(gift_card_waived_amount: 500 - order.total)
+      order.update!(gift_card_unused_amount: 500 - order.total)
       complete_payments
       payment = order.payments.gift_cards.completed.sole
       expect(method.credit((order.total * 100).to_i, payment.response_code, currency: card.currency)).to be_success
       card.reload
-      expect(card.amount_waived).to eq(0)
+      expect(card.amount_unused).to eq(0)
       expect(card.amount_remaining).to eq(500)
     end
 
@@ -120,13 +120,13 @@ RSpec.describe 'Single-use gift cards' do
       expect(order.payments.gift_cards.checkout.sum(:amount)).to eq(order.total)
     end
 
-    it 'drops a waiver consent once the order spends the card in full' do
-      order.update!(gift_card_waived_amount: 500 - order.total)
+    it 'drops the consent to leave value unused once the order spends the card in full' do
+      order.update!(gift_card_unused_amount: 500 - order.total)
       card.update!(amount: order.total)
       order.add_gift_card_payments
       expect(complete_payments).to be(true)
-      expect(order.gift_card_waived_amount).to be_nil
-      expect(card.reload.amount_waived).to eq(0)
+      expect(order.gift_card_unused_amount).to be_nil
+      expect(card.reload.amount_unused).to eq(0)
     end
 
     it 'charges single-use cards before multi-use ones' do

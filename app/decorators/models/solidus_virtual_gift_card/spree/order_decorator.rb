@@ -152,7 +152,7 @@ module SolidusVirtualGiftCard
 
       # What this order would leave on its single-use cards. Such a card pays one order with its
       # whole balance, so the order completes only once it costs that much more or the customer
-      # waives exactly this amount (gift_card_waived_amount) on the confirm step.
+      # agrees on the confirm step to leave exactly this amount unused (gift_card_unused_amount).
       def gift_card_single_use_shortfall
         gift_card_allocation.sum { |card, taken| card.single_use? ? card.amount_remaining - taken : 0 }
       end
@@ -168,26 +168,26 @@ module SolidusVirtualGiftCard
       private
 
       # Runs where Solidus processes payments on completion. A single-use card's payment must spend
-      # its whole balance, so the customer's waiver is applied to the card first and taken back if
-      # the payments fail.
+      # its whole balance, so the amount the customer agreed to leave unused is recorded on the card
+      # first and restored if the payments fail.
       def process_payments_before_complete
         leftovers = single_use_gift_card_leftovers
         if leftovers.empty?
-          # The order now spends its cards in full, so an earlier waiver consent no longer applies.
-          self.gift_card_waived_amount = nil
+          # The order now spends its cards in full, so an earlier consent to leave value unused no longer applies.
+          self.gift_card_unused_amount = nil
           return super
         end
 
-        if gift_card_waived_amount.to_d != leftovers.sum { |_card, leftover| leftover }
+        if gift_card_unused_amount.to_d != leftovers.sum { |_card, leftover| leftover }
           errors.add(:base, I18n.t('spree.virtual_gift_card.errors.single_use_not_spent',
             amount: ::Spree::Money.new(leftovers.sum { |_card, leftover| leftover }, currency:)))
           return false
         end
 
-        waived = leftovers.select { |card, leftover| card.waive(leftover, originator: self) }
-        return true if waived.size == leftovers.size && super
+        recorded = leftovers.select { |card, leftover| card.record_unused(leftover, originator: self) }
+        return true if recorded.size == leftovers.size && super
 
-        waived.each { |card, leftover| card.cancel_waiver(leftover, originator: self) }
+        recorded.each { |card, leftover| card.cancel_unused(leftover, originator: self) }
         false
       end
 

@@ -17,8 +17,8 @@
     <div class="row">
       <label><%= I18n.t("spree.admin.gift_cards.multi_use") %>:</label>
       <%= I18n.t(@gift_card.multi_use? ? "spree.say_yes" : "spree.say_no") %>
-      <% if @gift_card.amount_waived.positive? %>
-        (<%= I18n.t("spree.admin.gift_cards.amount_waived") %>: <%= Spree::Money.new(@gift_card.amount_waived, currency: @gift_card.currency) %>)
+      <% if @gift_card.amount_unused.positive? %>
+        (<%= I18n.t("spree.admin.gift_cards.amount_unused") %>: <%= Spree::Money.new(@gift_card.amount_unused, currency: @gift_card.currency) %>)
       <% end %>
     </div>
 

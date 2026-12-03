@@ -11,8 +11,8 @@ class Spree::VirtualGiftCard < Spree::Base
   ALLOCATION_ACTION = 'allocation'
   ADJUSTMENT_ACTION = 'adjustment'
   INVALIDATE_ACTION = 'invalidate'
-  WAIVER_ACTION     = 'waiver'
-  WAIVER_CANCEL_ACTION = 'waiver_cancel'
+  UNUSED_ACTION     = 'unused'
+  UNUSED_CANCEL_ACTION = 'unused_cancel'
 
   attr_accessor :action, :action_amount, :action_originator, :action_authorization_code, :imported
 
@@ -170,11 +170,11 @@ class Spree::VirtualGiftCard < Spree::Base
   def amount_remaining
     return BigDecimal('0.0') if deactivated?
 
-    amount - amount_used - amount_authorized - amount_waived
+    amount - amount_used - amount_authorized - amount_unused
   end
 
   # A single-use card pays for one order with its whole balance, so no value is ever left behind,
-  # unless the customer waives what the order leaves on it.
+  # unless the customer agrees to leave what the order does not spend unused.
   def single_use?
     !multi_use?
   end
@@ -218,24 +218,25 @@ class Spree::VirtualGiftCard < Spree::Base
     errors.blank?
   end
 
-  # The customer gives up part of a single-use card's balance so that an order can spend the
-  # rest of it in full. What the waived value means to the shop is up to the application.
-  def waive(amount, originator: nil)
+  # Records the part of a single-use card's balance that the customer agreed to leave unused so
+  # that an order can spend the rest in full. The card no longer offers it, so it is not part of
+  # amount_remaining. What the unused value means to the shop is up to the application.
+  def record_unused(amount, originator: nil)
     with_lock do
       return false unless single_use? && amount.positive? && amount < amount_remaining
 
-      update!(action: WAIVER_ACTION, action_amount: amount, action_originator: originator,
-        action_authorization_code: generate_authorization_code, amount_waived: amount_waived + amount)
+      update!(action: UNUSED_ACTION, action_amount: amount, action_originator: originator,
+        action_authorization_code: generate_authorization_code, amount_unused: amount_unused + amount)
     end
   end
 
-  # Takes back a waiver whose order did not go through.
-  def cancel_waiver(amount, originator: nil)
+  # Restores an unused amount whose order did not go through.
+  def cancel_unused(amount, originator: nil)
     with_lock do
-      return false unless amount.positive? && amount <= amount_waived
+      return false unless amount.positive? && amount <= amount_unused
 
-      update!(action: WAIVER_CANCEL_ACTION, action_amount: amount, action_originator: originator,
-        action_authorization_code: generate_authorization_code, amount_waived: amount_waived - amount)
+      update!(action: UNUSED_CANCEL_ACTION, action_amount: amount, action_originator: originator,
+        action_authorization_code: generate_authorization_code, amount_unused: amount_unused - amount)
     end
   end
 
@@ -349,8 +350,8 @@ class Spree::VirtualGiftCard < Spree::Base
                Spree::VirtualGiftCard.new(create_gift_card_record_params(amount))
              else
                self.amount_used = amount_used - amount
-               # Refunding everything the card paid cancels the waiver it made with that order.
-               self.amount_waived = 0 if single_use? && amount_used.zero? && amount_authorized.zero?
+               # Refunding everything the card paid also restores what that order left unused.
+               self.amount_unused = 0 if single_use? && amount_used.zero? && amount_authorized.zero?
                self
              end
 
@@ -370,7 +371,7 @@ class Spree::VirtualGiftCard < Spree::Base
   end
 
   def store_event
-    return unless saved_change_to_amount? || saved_change_to_amount_used? || saved_change_to_amount_authorized? || saved_change_to_amount_waived? || [ELIGIBLE_ACTION, INVALIDATE_ACTION].include?(action)
+    return unless saved_change_to_amount? || saved_change_to_amount_used? || saved_change_to_amount_authorized? || saved_change_to_amount_unused? || [ELIGIBLE_ACTION, INVALIDATE_ACTION].include?(action)
 
     event = if action
               events.build(action:)

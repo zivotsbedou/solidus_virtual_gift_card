@@ -44,13 +44,14 @@ not the original order total.
   card only pays its whole remaining balance, so no value is left on it
   unnoticed. `order.gift_card_single_use_shortfall` says what an order would
   leave on its single-use cards. Such an order completes only if the customer
-  waives exactly that amount, sent from the confirm step as
-  `order[gift_card_waived_amount]`; otherwise Solidus takes no payment. On
-  completion the card records the waiver (`VirtualGiftCard#waive`, a `waiver`
-  event and `amount_waived`) and takes it back if the payments fail. What a
-  waiver means to the shop, such as a donation, is up to the application.
+  agrees to leave exactly that amount unused, sent from the confirm step as
+  `order[gift_card_unused_amount]`; otherwise Solidus takes no payment. On
+  completion the card records it (`VirtualGiftCard#record_unused`, an `unused`
+  event and `amount_unused`, which only tracks what was left unused and is not
+  part of the remaining balance) and restores it if the payments fail. What the
+  unused value means to the shop, such as a donation, is up to the application.
   Single-use cards are charged before multi-use ones. Refunds return to the card
-  as usual; a full refund also cancels the waiver. Cards issued before this
+  as usual; a full refund also restores the unused amount. Cards issued before this
   setting existed stay multi-use.
 - Gateway mutations lock the card. Captures and voids are idempotent; cumulative
   refunds cannot exceed a capture. Refunds restore the existing card by default.
