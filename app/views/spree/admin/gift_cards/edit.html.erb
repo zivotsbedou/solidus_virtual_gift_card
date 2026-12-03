@@ -15,6 +15,14 @@
     </div>
 
     <div class="row">
+      <label><%= I18n.t("spree.admin.gift_cards.multi_use") %>:</label>
+      <%= I18n.t(@gift_card.multi_use? ? "spree.say_yes" : "spree.say_no") %>
+      <% if @gift_card.amount_forfeited.positive? %>
+        (<%= I18n.t("spree.admin.gift_cards.amount_forfeited") %>: <%= Spree::Money.new(@gift_card.amount_forfeited, currency: @gift_card.currency) %>)
+      <% end %>
+    </div>
+
+    <div class="row">
       <label>Redemption Code:</label>
       <%= @gift_card.redemption_code %>
     </div>

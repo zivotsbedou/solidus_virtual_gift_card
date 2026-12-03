@@ -37,8 +37,15 @@ not the original order total.
   records enqueueing, not confirmed receipt. Configure an Active Job backend.
 - Gift-only shipments are shipped automatically after payment without a separate
   shipment email. Mixed shipments remain under normal fulfillment.
-- Redemption supports a remaining balance, multiple cards and a second payment
-  for the remainder. Currency and card status are checked at payment time.
+- Redemption supports multiple cards and a second payment for the remainder.
+  Currency and card status are checked at payment time.
+- Cards are single-use unless their product has **Can be spent across several
+  orders** checked; each card keeps the setting it was bought with. A single-use
+  card pays for one order, and whatever that order leaves on it is forfeited
+  (`amount_forfeited`); `order.gift_card_amount_forfeited` tells the customer
+  beforehand. Refunding everything the card paid restores it in full; a partial
+  refund makes the refunded amount spendable. Cards issued before this setting
+  existed stay multi-use.
 - Gateway mutations lock the card. Captures and voids are idempotent; cumulative
   refunds cannot exceed a capture. Refunds restore the existing card by default.
 - An original purchase that becomes unpaid or canceled cannot fund new payments.

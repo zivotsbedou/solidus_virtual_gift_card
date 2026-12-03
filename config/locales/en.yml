@@ -34,6 +34,9 @@ en:
         convert_product_label: "Turn this product into a gift card?"
         open_amount: "Customer chooses the amount"
         open_amount_label: "The buyer enters the card value; the product price is ignored."
+        multi_use: "Can be spent across several orders"
+        multi_use_label: "Unchecked, a card pays for one order and anything that order leaves on it is forfeited."
+        amount_forfeited: "Forfeited"
         deactivated_gift_card: "Gift card deactivated"
         editing_gift_card: "Editing Gift Card"
         gift_card: "Gift Card"
@@ -127,6 +130,7 @@ en:
       expiring: Expiring
       insufficient_authorized_amount: Unable to capture more than authorized amount
       insufficient_funds: Gift Card amount remaining is not sufficient
+      already_reserved: This single-use gift card is already reserved by another order
       non_expiring: Non-expiring
       select_one_store_credit: Select gift card to go towards remaining balance
       store_credit: Store Credit

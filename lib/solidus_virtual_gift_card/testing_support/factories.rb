@@ -11,6 +11,11 @@ FactoryBot.define do
     currency { 'USD' }
     recipient_name { 'Tom Riddle' }
     recipient_email { 'me@lordvoldemort.com' }
+    multi_use { true }
+
+    trait :single_use do
+      multi_use { false }
+    end
 
     factory :redeemable_virtual_gift_card do
       line_item { create(:line_item).tap { |item| item.order.update!(state: 'complete', completed_at: Time.current, payment_state: 'paid') } }

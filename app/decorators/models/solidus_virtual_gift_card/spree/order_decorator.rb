@@ -141,6 +141,21 @@ module SolidusVirtualGiftCard
         end
       end
 
+      # What single-use cards on this order would lose: each one pays for this order only, so
+      # whatever the order leaves on such a card is forfeited once it is paid.
+      def gift_card_amount_forfeited
+        remaining_total = total
+        matching_gift_cards.sum do |card|
+          taken = [card.amount_remaining, remaining_total].min
+          remaining_total -= taken
+          card.single_use? && taken.positive? ? card.amount_remaining - taken : 0
+        end
+      end
+
+      def display_gift_card_amount_forfeited
+        ::Spree::Money.new(gift_card_amount_forfeited, { currency: })
+      end
+
       def display_total_applicable_gift_card
         ::Spree::Money.new(-total_applicable_gift_card, { currency: })
       end
