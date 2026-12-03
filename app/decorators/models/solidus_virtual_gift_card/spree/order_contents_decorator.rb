@@ -48,6 +48,7 @@ module SolidusVirtualGiftCard
               amount: line_item.price,
               currency: line_item.currency,
               line_item: line_item,
+              multi_use: line_item.product.gift_card_multi_use?,
               recipient_name: gift_card_details['recipient_name'],
               recipient_email: gift_card_details['recipient_email'],
               purchaser_name: gift_card_details['purchaser_name'],

@@ -37,8 +37,21 @@ not the original order total.
   records enqueueing, not confirmed receipt. Configure an Active Job backend.
 - Gift-only shipments are shipped automatically after payment without a separate
   shipment email. Mixed shipments remain under normal fulfillment.
-- Redemption supports a remaining balance, multiple cards and a second payment
-  for the remainder. Currency and card status are checked at payment time.
+- Redemption supports multiple cards and a second payment for the remainder.
+  Currency and card status are checked at payment time.
+- Cards are single-use unless their product has **Can be spent across several
+  orders** checked; each card keeps the setting it was bought with. A single-use
+  card pays one order and never keeps a balance. `order.single_use_gift_card_leftover` says what an order would
+  leave on its single-use cards. Such an order completes only if the customer
+  agrees to leave exactly that amount unused, sent from the confirm step as
+  `order[gift_card_unused_amount]`; otherwise Solidus takes no payment. Once
+  the order completes, each single-use card it paid with is closed with
+  `VirtualGiftCard#leave_unused!`, which records the rest in `amount_unused`
+  and an `unused` event. What the unused value means to the shop, such as a
+  donation, is up to the application.
+  Single-use cards are charged before multi-use ones. Refunds return to the card
+  as usual; a full refund also restores the unused amount. Cards issued before this
+  setting existed stay multi-use.
 - Gateway mutations lock the card. Captures and voids are idempotent; cumulative
   refunds cannot exceed a capture. Refunds restore the existing card by default.
 - An original purchase that becomes unpaid or canceled cannot fund new payments.

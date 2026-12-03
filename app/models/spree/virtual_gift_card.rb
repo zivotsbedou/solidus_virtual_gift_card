@@ -11,6 +11,7 @@ class Spree::VirtualGiftCard < Spree::Base
   ALLOCATION_ACTION = 'allocation'
   ADJUSTMENT_ACTION = 'adjustment'
   INVALIDATE_ACTION = 'invalidate'
+  UNUSED_ACTION     = 'unused'
 
   attr_accessor :action, :action_amount, :action_originator, :action_authorization_code, :imported
 
@@ -168,7 +169,11 @@ class Spree::VirtualGiftCard < Spree::Base
   def amount_remaining
     return BigDecimal('0.0') if deactivated?
 
-    amount - amount_used - amount_authorized
+    amount - amount_used - amount_authorized - amount_unused
+  end
+
+  def single_use?
+    !multi_use?
   end
 
   def authorize(amount, order_currency, options = {})
@@ -206,6 +211,15 @@ class Spree::VirtualGiftCard < Spree::Base
       errors.add(:base, I18n.t('spree.virtual_gift_card.currency_mismatch'))
     end
     errors.blank?
+  end
+
+  # Closes a card with what an order left on it, recorded in amount_unused. The customer's order
+  # decides when that may happen; what the unused value means is up to the shop.
+  def leave_unused!(originator:)
+    return unless amount_remaining.positive?
+
+    update!(action: UNUSED_ACTION, action_amount: amount_remaining, action_originator: originator,
+      amount_unused: amount_unused + amount_remaining)
   end
 
   def actions
@@ -318,6 +332,8 @@ class Spree::VirtualGiftCard < Spree::Base
                Spree::VirtualGiftCard.new(create_gift_card_record_params(amount))
              else
                self.amount_used = amount_used - amount
+               # A full refund also gives back what the refunded order left unused.
+               self.amount_unused = 0 if amount_used.zero? && amount_authorized.zero?
                self
              end
 
@@ -331,12 +347,13 @@ class Spree::VirtualGiftCard < Spree::Base
     {
       amount:,
       created_by_id:,
-      currency:
+      currency:,
+      multi_use:
     }
   end
 
   def store_event
-    return unless saved_change_to_amount? || saved_change_to_amount_used? || saved_change_to_amount_authorized? || [ELIGIBLE_ACTION, INVALIDATE_ACTION].include?(action)
+    return unless saved_change_to_amount? || saved_change_to_amount_used? || saved_change_to_amount_authorized? || saved_change_to_amount_unused? || [ELIGIBLE_ACTION, INVALIDATE_ACTION].include?(action)
 
     event = if action
               events.build(action:)

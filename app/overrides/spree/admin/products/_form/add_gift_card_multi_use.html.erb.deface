@@ -1,0 +1,8 @@
+<!-- insert_bottom '[data-hook="admin_product_form_right"]' -->
+<div class="field">
+  <%= f.check_box(:gift_card_multi_use) %>
+  <%= f.label :gift_card_multi_use, I18n.t("spree.admin.gift_cards.multi_use") %>
+  <span class="info">
+    <%= I18n.t("spree.admin.gift_cards.multi_use_label") %>
+  </span>
+</div>
