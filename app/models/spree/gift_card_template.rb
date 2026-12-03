@@ -4,10 +4,11 @@
 # Gift card variants pick a template; customers choose the variant.
 class Spree::GiftCardTemplate < Spree::Base
   COLOR = /\A#\h{6}\z/
-  # What staff may change per field: its box and font size as fractions of the card, its font and
-  # colour, and the QR code's background colour.
+  ALIGN = %w[low centre high].freeze
+  # What staff may change per field: its box and font size as fractions of the card, its font,
+  # colour and alignment, the QR code's background colour, and whether the card leaves it out.
   PLACEMENT = %w[x y width height size].freeze
-  STYLE = %w[font color background].freeze
+  STYLE = %w[font color background align hidden].freeze
 
   has_one_attached :background
   has_many :variants, class_name: 'Spree::Variant', inverse_of: :gift_card_template, dependent: :restrict_with_error
@@ -54,6 +55,8 @@ class Spree::GiftCardTemplate < Spree::Base
       when *PLACEMENT then value.is_a?(Numeric) && value.between?(0, 1)
       when 'font' then value.in?(SolidusVirtualGiftCard::Config.card_image_fonts)
       when 'color', 'background' then value.is_a?(String) && value.match?(COLOR)
+      when 'align' then value.in?(ALIGN)
+      when 'hidden' then value.in?([true, false])
       else false
       end
     end

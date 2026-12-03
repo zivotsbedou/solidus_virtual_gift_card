@@ -42,6 +42,13 @@ describe Spree::GiftCardTemplate do
     expect(template.card_layout(base)[:code]).to eq(x: 0.6, y: 0.2, width: 0.5, size: 0.08, align: :centre, font: 'sans bold', color: '#ae9ac6')
   end
 
+  it 'aligns or hides fields where staff say so' do
+    template = described_class.new(name: 'Tidy', layout: '{"code":{"align":"high","hidden":true}}')
+
+    expect(template).to be_valid
+    expect(template.card_layout(base)[:code]).to include(align: 'high', hidden: true)
+  end
+
   it 'takes a layout with symbol keys' do
     template = described_class.new(name: 'Seeded', layout: { code: { color: '#ffffff' } })
 
@@ -66,7 +73,7 @@ describe Spree::GiftCardTemplate do
   end
 
   it 'rejects layouts that are not fractions of the card, known fonts and colours' do
-    ['{"code":{"x":2}}', '{"code":{"colour":"red"}}', 'not json', '{"code":{"color":"red"}}', '{"code":{"font":"Comic Sans"}}'].each do |layout|
+    ['{"code":{"x":2}}', '{"code":{"colour":"red"}}', 'not json', '{"code":{"color":"red"}}', '{"code":{"font":"Comic Sans"}}', '{"code":{"align":"justify"}}', '{"code":{"hidden":"yes"}}'].each do |layout|
       expect(described_class.new(name: 'Bad', layout: layout)).not_to be_valid, layout
     end
   end

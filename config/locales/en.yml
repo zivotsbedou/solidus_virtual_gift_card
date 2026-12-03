@@ -15,8 +15,15 @@ en:
         font_size: Size (pt)
         font_color: Colour
         qr_background: Background
+        align: Alignment
+        aligns:
+          low: Left
+          centre: Centre
+          high: Right
+        hidden: Leave off the card
         fields:
           amount: Amount
+          currency: Currency
           qr: QR code
           code: Code
           recipient_name: Recipient
@@ -148,6 +155,7 @@ en:
     card_image:
       filename: gift-card
       amount: "%{value}"
+      currency: "%{value}"
       code: "%{value}"
       recipient_name: "For %{value}"
       purchaser_name: "From %{value}"

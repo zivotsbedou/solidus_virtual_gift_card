@@ -4,7 +4,7 @@ module SolidusVirtualGiftCard
   # Draws a gift card's details onto its variant's template (or the variant's image, or a plain card) as a PNG.
   #
   # Each card_image_layout field is a text field, or :qr for the redemption QR code, drawn in its
-  # color on its background. A colour is [r, g, b] or "#rrggbb".
+  # color on its background. A colour is [r, g, b] or "#rrggbb". A hidden field is left out.
   class CardImage
     # template: draws on that template instead of the card's variant's, as previews do.
     def initialize(gift_card, config: SolidusVirtualGiftCard::Config, template: nil)
@@ -18,7 +18,7 @@ module SolidusVirtualGiftCard
       require 'vips'
 
       layout = @template ? @template.card_layout(@config.card_image_layout) : @config.card_image_layout
-      canvas = layout.reduce(background) do |image, (field, style)|
+      canvas = layout.reject { |_field, style| style[:hidden] }.reduce(background) do |image, (field, style)|
         field.to_sym == :qr ? draw_qr(image, style) : draw_field(image, field, style)
       end
       canvas.write_to_buffer('.png')
@@ -48,16 +48,21 @@ module SolidusVirtualGiftCard
     # Pango markup, with customer-entered text escaped.
     def markup_for(field)
       value = case field
-              when :amount then @gift_card.formatted_amount
+              when :amount then money.format(symbol: false)
+              when :currency then money.currency.symbol
               when :code then @gift_card.formatted_redemption_code
               else @gift_card.public_send(field)
               end
       ERB::Util.html_escape(I18n.t("solidus_virtual_gift_card.card_image.#{field}", value: value)) if value.present?
     end
 
+    def money
+      ::Spree::Money.new(@gift_card.amount, currency: @gift_card.currency)
+    end
+
     def draw(image, markup, style)
-      # A field is a box: text wraps at its width, centres within it, and is cut at its height.
-      align = style.fetch(:align, :low)
+      # A field is a box: text wraps at its width, aligns within it (left by default), and is cut at its height.
+      align = style.fetch(:align, :low).to_sym
       width = (style.fetch(:width) * image.width).round
       mask = Vips::Image.text(
         markup,
@@ -71,7 +76,7 @@ module SolidusVirtualGiftCard
       height = style[:height] && (style[:height] * image.height).round
       mask = mask.crop(0, 0, mask.width, height) if height && mask.height > height
       x = (style.fetch(:x) * image.width).round
-      x += (width - mask.width) / 2 if align == :centre
+      x += { low: 0, centre: (width - mask.width) / 2, high: width - mask.width }.fetch(align)
       ink = mask.new_from_image(color(style.fetch(:color, [33, 33, 33]))).copy(interpretation: :srgb).bandjoin(mask)
       opaque(image.bandjoin(255).composite2(ink, :over, x: x, y: (style.fetch(:y) * image.height).round))
     end
