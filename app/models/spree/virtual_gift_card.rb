@@ -168,10 +168,10 @@ class Spree::VirtualGiftCard < Spree::Base
   def amount_remaining
     return BigDecimal('0.0') if deactivated?
 
-    amount - amount_used - amount_authorized - amount_forfeited
+    amount - amount_used - amount_authorized
   end
 
-  # A single-use card is spent in one order: whatever that order leaves on it is forfeited.
+  # A single-use card pays for one order with its whole balance, so no value is ever left behind.
   def single_use?
     !multi_use?
   end
@@ -203,13 +203,13 @@ class Spree::VirtualGiftCard < Spree::Base
   end
 
   def validate_authorization(amount, order_currency)
+    errors.clear # an earlier refusal on this instance must not refuse this attempt
     if !redeemable? || redeemed? || deactivated? || amount.to_d <= 0 || (order && (!order.paid? || order.canceled?))
       errors.add(:base, I18n.t('spree.virtual_gift_card.unable_to_find'))
-    elsif single_use? && amount_authorized.positive?
-      # Another order holds this card; a single-use card pays for one order at a time.
-      errors.add(:base, I18n.t('spree.virtual_gift_card.already_reserved'))
     elsif amount_remaining.to_d < amount.to_d
       errors.add(:base, I18n.t('spree.virtual_gift_card.insufficient_funds'))
+    elsif single_use? && amount.to_d != amount_remaining.to_d
+      errors.add(:base, I18n.t('spree.virtual_gift_card.single_use_partial'))
     elsif currency != order_currency
       errors.add(:base, I18n.t('spree.virtual_gift_card.currency_mismatch'))
     end
@@ -246,8 +246,7 @@ class Spree::VirtualGiftCard < Spree::Base
           action_authorization_code: authorization_code,
 
           amount_used: amount_used + amount,
-          amount_authorized: amount_authorized - auth_event.amount,
-          amount_forfeited: single_use? ? leftover_after_capture(amount, auth_event.amount) : amount_forfeited
+          amount_authorized: amount_authorized - auth_event.amount
         })
         authorization_code
       end
@@ -308,11 +307,6 @@ class Spree::VirtualGiftCard < Spree::Base
 
   private
 
-  # What a single-use card would still hold once this capture lands; the capture forfeits it.
-  def leftover_after_capture(captured, authorized)
-    self.amount - (amount_used + captured) - (amount_authorized - authorized)
-  end
-
   def open_amount_within_range
     range = SolidusVirtualGiftCard::Config.open_amount_range
     value = amount.to_d
@@ -332,8 +326,6 @@ class Spree::VirtualGiftCard < Spree::Base
                Spree::VirtualGiftCard.new(create_gift_card_record_params(amount))
              else
                self.amount_used = amount_used - amount
-               # Refunding everything a single-use card paid makes the whole card usable again.
-               self.amount_forfeited = 0 if single_use? && amount_used.zero? && amount_authorized.zero?
                self
              end
 

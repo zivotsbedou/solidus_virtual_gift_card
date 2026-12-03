@@ -6,45 +6,22 @@ RSpec.describe 'Single-use gift cards' do
 
   def purchase(amount) = method.purchase(amount * 100, card.reload, currency: card.currency)
 
-  it 'forfeits what the first order leaves on the card' do
-    expect(purchase(200)).to be_success
-    card.reload
-    expect(card.amount_remaining).to eq(0)
-    expect(card.amount_forfeited).to eq(300)
-    expect(purchase(100)).not_to be_success
+  it 'refuses to pay part of its balance' do
+    expect(purchase(200)).not_to be_success
+    expect(card.reload.amount_remaining).to eq(500)
   end
 
-  it 'spends the whole card in one order' do
+  it 'pays its whole balance in one payment' do
     expect(purchase(500)).to be_success
-    expect(card.reload.amount_forfeited).to eq(0)
-    expect(card.amount_remaining).to eq(0)
+    expect(card.reload.amount_remaining).to eq(0)
   end
 
-  it 'gives the whole card back when its order is fully refunded' do
-    response = purchase(200)
-    expect(method.credit(20000, response.authorization, currency: card.currency)).to be_success
-    card.reload
-    expect(card.amount_forfeited).to eq(0)
-    expect(card.amount_remaining).to eq(500)
-  end
-
-  it 'makes only the refunded part spendable after a partial refund' do
-    response = purchase(200)
+  it 'can be spent again in full after a partial refund' do
+    response = purchase(500)
     expect(method.credit(5000, response.authorization, currency: card.currency)).to be_success
     expect(card.reload.amount_remaining).to eq(50)
-    expect(method.credit(15000, response.authorization, currency: card.currency)).to be_success
-    expect(card.reload.amount_remaining).to eq(500)
-  end
-
-  it 'refuses a second reservation while one order holds the card' do
-    expect(method.authorize(10000, card, currency: card.currency)).to be_success
-    expect(method.authorize(10000, card.reload, currency: card.currency)).not_to be_success
-  end
-
-  it 'gives the whole card back when its reservation is voided' do
-    response = method.authorize(10000, card, currency: card.currency)
-    expect(method.void(response.authorization)).to be_success
-    expect(card.reload.amount_remaining).to eq(500)
+    expect(purchase(20)).not_to be_success
+    expect(purchase(50)).to be_success
   end
 
   it 'keeps a multi-use card balance for later orders' do
@@ -66,13 +43,37 @@ RSpec.describe 'Single-use gift cards' do
     expect(other.line_items.first.gift_cards.first).not_to be_multi_use
   end
 
-  it 'tells the customer what the order would forfeit' do
-    order = create(:order_with_line_items, line_items_price: 100, line_items_count: 1, shipment_cost: 0, currency: card.currency)
-    order.recalculate
-    order.update!(gift_card_codes: [card.redemption_code])
-    expect(order.gift_card_amount_forfeited).to eq(500 - order.total)
+  describe 'at checkout' do
+    let(:order) { create(:order_with_line_items, line_items_price: 100, line_items_count: 1, shipment_cost: 0, currency: card.currency) }
 
-    card.update!(multi_use: true)
-    expect(order.gift_card_amount_forfeited).to eq(0)
+    before do
+      method
+      order.recalculate
+      order.update!(gift_card_codes: [card.redemption_code])
+    end
+
+    it 'stops the order until it costs at least the card balance' do
+      expect(order.gift_card_single_use_shortfall).to eq(500 - order.total)
+      expect(order.add_gift_card_payments).to be(false)
+      expect(order.errors.full_messages.join).to include('spent in full')
+      expect(order.payments.gift_cards.valid).to be_empty
+    end
+
+    it 'lets a multi-use card pay part of its balance' do
+      card.update!(multi_use: true)
+      expect(order.gift_card_single_use_shortfall).to eq(0)
+      expect(order.add_gift_card_payments).not_to be(false)
+      expect(order.payments.gift_cards.checkout.sum(:amount)).to eq(order.total)
+    end
+
+    it 'charges single-use cards before multi-use ones' do
+      multi = create(:redeemable_virtual_gift_card, amount: 500)
+      card.update!(amount: 50)
+      order.update!(gift_card_codes: [multi.redemption_code, card.redemption_code])
+      expect(order.gift_card_single_use_shortfall).to eq(0)
+      order.add_gift_card_payments
+      expect(order.payments.gift_cards.checkout.find_by(source: card).amount).to eq(50)
+      expect(order.payments.gift_cards.checkout.find_by(source: multi).amount).to eq(order.total - 50)
+    end
   end
 end

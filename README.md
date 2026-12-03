@@ -41,11 +41,12 @@ not the original order total.
   Currency and card status are checked at payment time.
 - Cards are single-use unless their product has **Can be spent across several
   orders** checked; each card keeps the setting it was bought with. A single-use
-  card pays for one order, and whatever that order leaves on it is forfeited
-  (`amount_forfeited`); `order.gift_card_amount_forfeited` tells the customer
-  beforehand. Refunding everything the card paid restores it in full; a partial
-  refund makes the refunded amount spendable. Cards issued before this setting
-  existed stay multi-use.
+  card pays for one order with its whole balance, so no value is ever left on
+  it: checkout stops before confirmation until the order costs at least that
+  much (`order.gift_card_single_use_shortfall` says how much is missing), and a
+  partial payment from it is refused. Single-use cards are charged before
+  multi-use ones. Refunds return to the card as usual. Cards issued before this
+  setting existed stay multi-use.
 - Gateway mutations lock the card. Captures and voids are idempotent; cumulative
   refunds cannot exceed a capture. Refunds restore the existing card by default.
 - An original purchase that becomes unpaid or canceled cannot fund new payments.
