@@ -11,14 +11,8 @@ jobs:
         with:
           ruby-version: '4.0'
           bundler-cache: true
-      # Some runner images ship a Chrome 158 build that rejects Capybara's session reset.
       - uses: browser-actions/setup-chrome@v1
-        id: chrome
-        with:
-          chrome-version: stable
       # CardImage draws with libvips; fonts give it a sans and a monospace face.
       - run: sudo apt-get update && sudo apt-get install -y libvips42 fonts-dejavu-core
       - run: bundle exec rake extension:test_app
       - run: bundle exec rspec
-        env:
-          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
