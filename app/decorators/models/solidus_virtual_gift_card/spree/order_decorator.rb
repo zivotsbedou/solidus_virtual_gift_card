@@ -6,6 +6,7 @@ module SolidusVirtualGiftCard
       def define_state_machine!
         super
         state_machine.before_transition to: :confirm, do: :add_gift_card_payments
+        state_machine.after_transition to: :complete, do: :leave_single_use_gift_cards_unused
       end
     end
 
@@ -14,6 +15,7 @@ module SolidusVirtualGiftCard
         base.singleton_class.prepend GiftCardCheckoutFlow
         base.class_eval do
           state_machine.before_transition to: :confirm, do: :add_gift_card_payments
+          state_machine.after_transition to: :complete, do: :leave_single_use_gift_cards_unused
 
           has_many :gift_cards, through: :line_items
           has_many :valid_gift_card_payments, -> { gift_cards.valid }, inverse_of: :order, class_name: 'Spree::Payment', foreign_key: :order_id
@@ -69,6 +71,8 @@ module SolidusVirtualGiftCard
         return if payments.gift_cards.checkout.empty? && matching_gift_cards.sum(&:amount_remaining).zero?
 
         payments.gift_cards.checkout.each(&:invalidate!)
+        # Each visit to the confirm step asks again whether to leave a single-use card's rest unused.
+        self.gift_card_unused_amount = nil
 
         # this can happen when multiple payments are present, auto_capture is
         # turned off, and one of the payments fails when the user tries to
@@ -77,14 +81,21 @@ module SolidusVirtualGiftCard
 
         remaining_total = outstanding_balance - authorized_total
 
-        payment_method = ::Spree::PaymentMethod::GiftCard.first
-        gift_card_allocation(remaining_total).each do |credit, amount_to_take|
-          payments.create!(source: credit,
-            payment_method:,
-            amount: amount_to_take,
-            state: 'checkout',
-            response_code: credit.generate_authorization_code)
-          remaining_total -= amount_to_take
+        if matching_gift_cards.any?
+          payment_method = ::Spree::PaymentMethod::GiftCard.first
+
+          matching_gift_cards.each do |credit|
+            break if remaining_total.zero?
+            next if credit.amount_remaining.zero?
+
+            amount_to_take = [credit.amount_remaining, remaining_total].min
+            payments.create!(source: credit,
+              payment_method:,
+              amount: amount_to_take,
+              state: 'checkout',
+              response_code: credit.generate_authorization_code)
+            remaining_total -= amount_to_take
+          end
         end
 
         other_payments = payments.checkout.not_gift_cards
@@ -105,9 +116,8 @@ module SolidusVirtualGiftCard
         @matching_gift_cards = ::Spree::VirtualGiftCard
                                .where(currency:, redemption_code: format_redemption_codes_for_lookup, redeemable: true, redeemed_at: nil, deactivated_at: nil)
                                .sort_by do |virtual_gift_card|
-                                 # Single-use cards go first so multi-use cards, which keep
-                                 # their balance, cover the rest.
-                                 [virtual_gift_card.single_use? ? 0 : 1,
+                                 # Single-use cards pay first; multi-use cards keep what they don't pay.
+                                 [virtual_gift_card.multi_use? ? 1 : 0,
                                   format_redemption_codes_for_lookup.index(virtual_gift_card.redemption_code)]
                                end
       end
@@ -137,28 +147,14 @@ module SolidusVirtualGiftCard
         end
       end
 
-      # What each applied card pays towards the given total: single-use cards first, then in the
-      # order the codes were entered.
-      def gift_card_allocation(order_total = total)
-        remaining_total = order_total
-        matching_gift_cards.filter_map do |card|
-          taken = [card.amount_remaining, remaining_total].min
-          next unless taken.positive?
-
-          remaining_total -= taken
-          [card, taken]
-        end
+      # What the order's single-use cards would have left after paying for it. Single-use cards pay
+      # first, so this is whatever they hold beyond the order total.
+      def single_use_gift_card_leftover
+        [matching_gift_cards.select(&:single_use?).sum(&:amount_remaining) - total, 0].max
       end
 
-      # What this order would leave on its single-use cards. Such a card pays one order with its
-      # whole balance, so the order completes only once it costs that much more or the customer
-      # agrees on the confirm step to leave exactly this amount unused (gift_card_unused_amount).
-      def gift_card_single_use_shortfall
-        gift_card_allocation.sum { |card, taken| card.single_use? ? card.amount_remaining - taken : 0 }
-      end
-
-      def display_gift_card_single_use_shortfall
-        ::Spree::Money.new(gift_card_single_use_shortfall, { currency: })
+      def display_single_use_gift_card_leftover
+        ::Spree::Money.new(single_use_gift_card_leftover, { currency: })
       end
 
       def display_total_applicable_gift_card
@@ -167,36 +163,19 @@ module SolidusVirtualGiftCard
 
       private
 
-      # Runs where Solidus processes payments on completion. A single-use card's payment must spend
-      # its whole balance, so the amount the customer agreed to leave unused is recorded on the card
-      # first and restored if the payments fail.
+      # An order may leave value on a single-use card only if the customer agreed to leave exactly
+      # that amount unused on the confirm step.
       def process_payments_before_complete
-        leftovers = single_use_gift_card_leftovers
-        if leftovers.empty?
-          # The order now spends its cards in full, so an earlier consent to leave value unused no longer applies.
-          self.gift_card_unused_amount = nil
-          return super
-        end
+        leftover = single_use_gift_card_leftover
+        return super if leftover.zero? || leftover == gift_card_unused_amount
 
-        if gift_card_unused_amount.to_d != leftovers.sum { |_card, leftover| leftover }
-          errors.add(:base, I18n.t('spree.virtual_gift_card.errors.single_use_not_spent',
-            amount: ::Spree::Money.new(leftovers.sum { |_card, leftover| leftover }, currency:)))
-          return false
-        end
-
-        recorded = leftovers.select { |card, leftover| card.record_unused(leftover, originator: self) }
-        return true if recorded.size == leftovers.size && super
-
-        recorded.each { |card, leftover| card.cancel_unused(leftover, originator: self) }
+        errors.add(:base, I18n.t('spree.virtual_gift_card.errors.single_use_not_spent', amount: display_single_use_gift_card_leftover))
         false
       end
 
-      # What this order's single-use card payments leave on their cards.
-      def single_use_gift_card_leftovers
-        payments.gift_cards.checkout.includes(:source).filter_map do |payment|
-          card = payment.source
-          leftover = card.amount_remaining - payment.amount
-          [card, leftover] if card.single_use? && leftover.positive?
+      def leave_single_use_gift_cards_unused
+        valid_gift_card_payments.map(&:source).uniq.select(&:single_use?).each do |card|
+          card.leave_unused!(originator: self)
         end
       end
 

@@ -12,7 +12,6 @@ class Spree::VirtualGiftCard < Spree::Base
   ADJUSTMENT_ACTION = 'adjustment'
   INVALIDATE_ACTION = 'invalidate'
   UNUSED_ACTION     = 'unused'
-  UNUSED_CANCEL_ACTION = 'unused_cancel'
 
   attr_accessor :action, :action_amount, :action_originator, :action_authorization_code, :imported
 
@@ -173,8 +172,6 @@ class Spree::VirtualGiftCard < Spree::Base
     amount - amount_used - amount_authorized - amount_unused
   end
 
-  # A single-use card pays for one order with its whole balance, so no value is ever left behind,
-  # unless the customer agrees to leave what the order does not spend unused.
   def single_use?
     !multi_use?
   end
@@ -210,34 +207,19 @@ class Spree::VirtualGiftCard < Spree::Base
       errors.add(:base, I18n.t('spree.virtual_gift_card.unable_to_find'))
     elsif amount_remaining.to_d < amount.to_d
       errors.add(:base, I18n.t('spree.virtual_gift_card.insufficient_funds'))
-    elsif single_use? && amount.to_d != amount_remaining.to_d
-      errors.add(:base, I18n.t('spree.virtual_gift_card.single_use_partial'))
     elsif currency != order_currency
       errors.add(:base, I18n.t('spree.virtual_gift_card.currency_mismatch'))
     end
     errors.blank?
   end
 
-  # Records the part of a single-use card's balance that the customer agreed to leave unused so
-  # that an order can spend the rest in full. The card no longer offers it, so it is not part of
-  # amount_remaining. What the unused value means to the shop is up to the application.
-  def record_unused(amount, originator: nil)
-    with_lock do
-      return false unless single_use? && amount.positive? && amount < amount_remaining
+  # Closes a card with what an order left on it, recorded in amount_unused. The customer's order
+  # decides when that may happen; what the unused value means is up to the shop.
+  def leave_unused!(originator:)
+    return unless amount_remaining.positive?
 
-      update!(action: UNUSED_ACTION, action_amount: amount, action_originator: originator,
-        action_authorization_code: generate_authorization_code, amount_unused: amount_unused + amount)
-    end
-  end
-
-  # Restores an unused amount whose order did not go through.
-  def cancel_unused(amount, originator: nil)
-    with_lock do
-      return false unless amount.positive? && amount <= amount_unused
-
-      update!(action: UNUSED_CANCEL_ACTION, action_amount: amount, action_originator: originator,
-        action_authorization_code: generate_authorization_code, amount_unused: amount_unused - amount)
-    end
+    update!(action: UNUSED_ACTION, action_amount: amount_remaining, action_originator: originator,
+      amount_unused: amount_unused + amount_remaining)
   end
 
   def actions
@@ -350,8 +332,8 @@ class Spree::VirtualGiftCard < Spree::Base
                Spree::VirtualGiftCard.new(create_gift_card_record_params(amount))
              else
                self.amount_used = amount_used - amount
-               # Refunding everything the card paid also restores what that order left unused.
-               self.amount_unused = 0 if single_use? && amount_used.zero? && amount_authorized.zero?
+               # A full refund also gives back what the refunded order left unused.
+               self.amount_unused = 0 if amount_used.zero? && amount_authorized.zero?
                self
              end
 

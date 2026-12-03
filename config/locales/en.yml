@@ -125,14 +125,12 @@ en:
         allocation: Added
         capture: Used
         unused: Left unused
-        unused_cancel: Unused amount restored
         credit: Credit
         invalidate: Invalidated
         void: Credit
       expiring: Expiring
       insufficient_authorized_amount: Unable to capture more than authorized amount
       insufficient_funds: Gift Card amount remaining is not sufficient
-      single_use_partial: A single-use gift card must be spent in full in one payment
       non_expiring: Non-expiring
       select_one_store_credit: Select gift card to go towards remaining balance
       store_credit: Store Credit

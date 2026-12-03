@@ -41,15 +41,14 @@ not the original order total.
   Currency and card status are checked at payment time.
 - Cards are single-use unless their product has **Can be spent across several
   orders** checked; each card keeps the setting it was bought with. A single-use
-  card only pays its whole remaining balance, so no value is left on it
-  unnoticed. `order.gift_card_single_use_shortfall` says what an order would
+  card pays one order and never keeps a balance. `order.single_use_gift_card_leftover` says what an order would
   leave on its single-use cards. Such an order completes only if the customer
   agrees to leave exactly that amount unused, sent from the confirm step as
-  `order[gift_card_unused_amount]`; otherwise Solidus takes no payment. On
-  completion the card records it (`VirtualGiftCard#record_unused`, an `unused`
-  event and `amount_unused`, which only tracks what was left unused and is not
-  part of the remaining balance) and restores it if the payments fail. What the
-  unused value means to the shop, such as a donation, is up to the application.
+  `order[gift_card_unused_amount]`; otherwise Solidus takes no payment. Once
+  the order completes, each single-use card it paid with is closed with
+  `VirtualGiftCard#leave_unused!`, which records the rest in `amount_unused`
+  and an `unused` event. What the unused value means to the shop, such as a
+  donation, is up to the application.
   Single-use cards are charged before multi-use ones. Refunds return to the card
   as usual; a full refund also restores the unused amount. Cards issued before this
   setting existed stay multi-use.
