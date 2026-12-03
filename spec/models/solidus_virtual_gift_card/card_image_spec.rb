@@ -68,6 +68,35 @@ describe SolidusVirtualGiftCard::CardImage do
     expect { described_class.new(Spree::VirtualGiftCard.new(amount: 500, currency: 'USD')).to_png }.not_to raise_error
   end
 
+  it 'draws the amount and its currency apart, the amount aligned right so it grows leftwards' do
+    allow(SolidusVirtualGiftCard::Config).to receive(:card_image_layout).and_return(
+      amount: { x: 0.1, y: 0.1, width: 0.5, size: 0.2, align: 'high' },
+      currency: { x: 0.7, y: 0.1, width: 0.2, size: 0.1 }
+    )
+    # First and last inked column between two x positions.
+    inked = lambda do |amount, columns|
+      gift_card.amount = amount
+      sums, = (decode(described_class.new(gift_card).to_png).colourspace(:b_w) < 128).project
+      columns.select { |x| sums.getpoint(x, 0).first.positive? }.minmax
+    end
+
+    short = inked.call(5, 0...1049)
+    long = inked.call(15_000, 0...1049)
+
+    expect(long.first).to be < short.first
+    expect(long.last).to be_within(20).of(short.last)
+    expect(inked.call(5, 1049...1748)).to all(be >= 1223) # the currency, in its own box
+  end
+
+  it 'leaves out hidden fields' do
+    allow(SolidusVirtualGiftCard::Config).to receive(:card_image_layout).and_return(
+      gift_message: { x: 0.1, y: 0.1, width: 0.8, size: 0.2, hidden: true }
+    )
+    gift_card.update!(gift_message: 'Happy birthday')
+
+    expect(decode(described_class.new(gift_card).to_png).min).to eq(255)
+  end
+
   it 'leaves out empty fields' do
     gift_card.update!(recipient_name: nil, purchaser_name: nil, gift_message: nil)
 

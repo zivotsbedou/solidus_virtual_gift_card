@@ -46,10 +46,13 @@ module SolidusVirtualGiftCard
 
     # Each field is a box, as fractions of the card: x and width of its width; y, height and the
     # font size (or QR code size) of its height. Text wraps at the width and is cut at the height.
-    # Each field's text comes from the solidus_virtual_gift_card.card_image.<field> translation.
+    # A field aligns its text :low (left, the default), :centre or :high (right), and hidden: true
+    # leaves it out. Each field's text comes from the solidus_virtual_gift_card.card_image.<field>
+    # translation; the amount and its currency are separate fields, so each has its own box and size.
     def card_image_layout
       @card_image_layout ||= {
-        amount: { x: 0.08, y: 0.12, width: 0.84, size: 0.12, color: [33, 33, 33], font: 'sans bold' },
+        amount: { x: 0.08, y: 0.12, width: 0.6, size: 0.12, color: [33, 33, 33], font: 'sans bold', align: :high },
+        currency: { x: 0.7, y: 0.12, width: 0.22, size: 0.12, color: [33, 33, 33], font: 'sans bold' },
         code: { x: 0.08, y: 0.36, width: 0.84, size: 0.055, color: [33, 33, 33], font: 'monospace bold' },
         recipient_name: { x: 0.08, y: 0.52, width: 0.84, size: 0.05, color: [33, 33, 33], font: 'sans' },
         gift_message: { x: 0.08, y: 0.62, width: 0.84, size: 0.04, color: [33, 33, 33], font: 'sans' },

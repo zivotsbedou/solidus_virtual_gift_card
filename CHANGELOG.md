@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Card templates can align a field's text left, centred or right, and leave any
+  field (such as the message) off the card. The amount and its currency symbol
+  are separate fields with their own size; the default layout right-aligns the
+  amount so longer amounts grow leftwards.
 - Card templates: artwork plus each field's box, font, size and colour, placed on
   a live preview. Gift card variants pick a template. Card images can carry a QR
   code.
