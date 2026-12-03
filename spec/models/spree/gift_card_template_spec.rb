@@ -26,6 +26,27 @@ describe Spree::GiftCardTemplate do
     expect(template.destroy).to be(false)
   end
 
+  it 'deletes templates that only deleted variants still use' do
+    template = described_class.create!(name: 'Retired')
+    variant = create(:variant, gift_card_template: template)
+    variant.discard
+
+    expect(template.reload.destroy).to be_truthy
+    expect(Spree::Variant.with_discarded.find(variant.id).gift_card_template_id).to be_nil
+  end
+
+  it 'keeps templates that older cards are drawn on through their deleted variant' do
+    template = described_class.create!(name: 'Drawn')
+    variant = create(:variant, gift_card_template: template)
+    card = create(:virtual_gift_card, line_item: create(:line_item, variant: variant))
+    card.update_columns(gift_card_template_id: nil)
+    variant.discard
+
+    expect(template.reload.destroy).to be(false)
+    expect(template.errors[:base]).to be_present
+    expect(Spree::Variant.with_discarded.find(variant.id).gift_card_template_id).to eq(template.id)
+  end
+
   it 'places fields where staff put them' do
     template = described_class.new(name: 'Moved', layout: '{"code":{"x":0.6,"y":0.2,"size":0.08,"font":"sans bold","color":"#ae9ac6"}}')
 
