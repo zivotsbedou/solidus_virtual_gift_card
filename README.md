@@ -41,11 +41,14 @@ not the original order total.
   Currency and card status are checked at payment time.
 - Cards are single-use unless their product has **Can be spent across several
   orders** checked; each card keeps the setting it was bought with. A single-use
-  card pays for one order with its whole balance, so no value is ever left on
-  it: checkout stops before confirmation until the order costs at least that
-  much (`order.gift_card_single_use_shortfall` says how much is missing), and a
-  partial payment from it is refused. Single-use cards are charged before
-  multi-use ones. Refunds return to the card as usual. Cards issued before this
+  card pays one order with its whole balance, so no value is left on it
+  unnoticed. While the order costs less (`order.gift_card_single_use_shortfall`),
+  it completes only if the customer donates exactly that remainder: the confirm
+  step sends it as `order[gift_card_donation_amount]`, the card records a
+  `donation` event and `amount_donated`, and otherwise Solidus takes no payment.
+  The card itself also refuses any partial payment without that consent.
+  Single-use cards are charged before multi-use ones. Refunds return to the card
+  as usual; a full refund also cancels the donation. Cards issued before this
   setting existed stay multi-use.
 - Gateway mutations lock the card. Captures and voids are idempotent; cumulative
   refunds cannot exceed a capture. Refunds restore the existing card by default.

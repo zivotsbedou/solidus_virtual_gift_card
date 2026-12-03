@@ -85,11 +85,6 @@ module SolidusVirtualGiftCard
             next if credit.amount_remaining.zero?
 
             amount_to_take = [credit.amount_remaining, remaining_total].min
-            if credit.single_use? && amount_to_take < credit.amount_remaining
-              errors.add(:base, I18n.t('spree.virtual_gift_card.errors.single_use_not_spent',
-                amount: ::Spree::Money.new(credit.amount_remaining - amount_to_take, currency:)))
-              return false
-            end
             payments.create!(source: credit,
               payment_method:,
               amount: amount_to_take,
@@ -150,7 +145,8 @@ module SolidusVirtualGiftCard
       end
 
       # How much more the order must cost before its single-use cards can be spent in full.
-      # Such a card pays for one order with its whole balance, so checkout stops until then.
+      # Such a card pays for one order with its whole balance, so the order completes only
+      # once it costs that much or the customer donates this amount (gift_card_donation_amount).
       def gift_card_single_use_shortfall
         remaining_total = total
         matching_gift_cards.sum do |card|
@@ -160,12 +156,31 @@ module SolidusVirtualGiftCard
         end
       end
 
+      def gift_card_remainder_settled?
+        shortfall = gift_card_single_use_shortfall
+        shortfall.zero? || gift_card_donation_amount.to_d == shortfall
+      end
+
       def display_gift_card_single_use_shortfall
         ::Spree::Money.new(gift_card_single_use_shortfall, { currency: })
       end
 
       def display_total_applicable_gift_card
         ::Spree::Money.new(-total_applicable_gift_card, { currency: })
+      end
+
+      private
+
+      # Checked before Solidus takes any payment, so a single-use card is never partly spent
+      # unless the customer agreed to donate the rest of it.
+      def process_payments_before_complete
+        unless gift_card_remainder_settled?
+          errors.add(:base, I18n.t('spree.virtual_gift_card.errors.single_use_not_spent',
+            amount: display_gift_card_single_use_shortfall))
+          return false
+        end
+
+        super
       end
 
       ::Spree::Order.prepend self

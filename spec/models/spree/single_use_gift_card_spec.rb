@@ -52,11 +52,42 @@ RSpec.describe 'Single-use gift cards' do
       order.update!(gift_card_codes: [card.redemption_code])
     end
 
-    it 'stops the order until it costs at least the card balance' do
-      expect(order.gift_card_single_use_shortfall).to eq(500 - order.total)
-      expect(order.add_gift_card_payments).to be(false)
+    def complete_payments = order.send(:process_payments_before_complete)
+
+    it 'completes only once the customer donates the rest of the card' do
+      shortfall = 500 - order.total
+      expect(order.gift_card_single_use_shortfall).to eq(shortfall)
+      order.add_gift_card_payments
+      expect(complete_payments).to be(false)
       expect(order.errors.full_messages.join).to include('spent in full')
-      expect(order.payments.gift_cards.valid).to be_empty
+      expect(card.reload.amount_remaining).to eq(500)
+
+      order.errors.clear
+      order.update!(gift_card_donation_amount: shortfall)
+      expect(complete_payments).to be(true)
+      card.reload
+      expect(card.amount_used).to eq(order.total)
+      expect(card.amount_donated).to eq(shortfall)
+      expect(card.amount_remaining).to eq(0)
+      expect(card.events.find_by(action: 'donation').amount).to eq(shortfall)
+    end
+
+    it 'refuses a donation that does not match what the card would keep' do
+      order.add_gift_card_payments
+      order.update!(gift_card_donation_amount: 1)
+      expect(complete_payments).to be(false)
+      expect(card.reload.amount_remaining).to eq(500)
+    end
+
+    it 'gives the whole card back, donation included, when the order is refunded' do
+      order.add_gift_card_payments
+      order.update!(gift_card_donation_amount: 500 - order.total)
+      complete_payments
+      payment = order.payments.gift_cards.completed.sole
+      expect(method.credit((order.total * 100).to_i, payment.response_code, currency: card.currency)).to be_success
+      card.reload
+      expect(card.amount_donated).to eq(0)
+      expect(card.amount_remaining).to eq(500)
     end
 
     it 'lets a multi-use card pay part of its balance' do
