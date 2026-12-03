@@ -11,6 +11,8 @@ class Spree::GiftCardTemplate < Spree::Base
 
   has_one_attached :background
   has_many :variants, class_name: 'Spree::Variant', inverse_of: :gift_card_template, dependent: :restrict_with_error
+  # Deleted variants still hold the foreign key, so they let go of the template.
+  has_many :deleted_variants, -> { with_discarded.discarded }, class_name: 'Spree::Variant', dependent: :nullify
   has_many :virtual_gift_cards, class_name: 'Spree::VirtualGiftCard', dependent: :restrict_with_error
 
   validates :name, presence: true
