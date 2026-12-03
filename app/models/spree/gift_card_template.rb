@@ -11,9 +11,9 @@ class Spree::GiftCardTemplate < Spree::Base
 
   has_one_attached :background
   has_many :variants, class_name: 'Spree::Variant', inverse_of: :gift_card_template, dependent: :restrict_with_error
+  # Deleted variants still hold the foreign key, so they let go of the template.
+  has_many :deleted_variants, -> { with_discarded.discarded }, class_name: 'Spree::Variant', dependent: :nullify
   has_many :virtual_gift_cards, class_name: 'Spree::VirtualGiftCard', dependent: :restrict_with_error
-  # The restrict check above only sees live variants; deleted ones still hold the foreign key.
-  before_destroy :release_deleted_variants
 
   validates :name, presence: true
   validate :background_is_image, if: -> { background.attached? }
@@ -38,21 +38,6 @@ class Spree::GiftCardTemplate < Spree::Base
   end
 
   private
-
-  # Deleted variants keep their template only for the cards sold through them. Older cards carry no
-  # template of their own and are drawn on their variant's, so those keep the template; otherwise
-  # the deleted variants let go of it, and the foreign key no longer blocks the delete.
-  def release_deleted_variants
-    deleted_variants = Spree::Variant.with_discarded.where.not(deleted_at: nil).where(gift_card_template_id: id)
-    drawn_through_variant = Spree::VirtualGiftCard.where(gift_card_template_id: nil)
-      .where(line_item_id: Spree::LineItem.where(variant_id: deleted_variants.select(:id)).select(:id))
-    if drawn_through_variant.exists?
-      errors.add(:base, :'restrict_dependent_destroy.has_many', record: Spree::VirtualGiftCard.model_name.human(count: 2))
-      throw :abort
-    end
-
-    deleted_variants.update_all(gift_card_template_id: nil)
-  end
 
   def background_is_image
     errors.add(:background, :invalid) unless background.content_type.in?(%w[image/png image/jpeg])
