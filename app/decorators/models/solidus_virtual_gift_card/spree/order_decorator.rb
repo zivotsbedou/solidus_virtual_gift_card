@@ -172,7 +172,11 @@ module SolidusVirtualGiftCard
       # the payments fail.
       def process_payments_before_complete
         leftovers = single_use_gift_card_leftovers
-        return super if leftovers.empty?
+        if leftovers.empty?
+          # The order now spends its cards in full, so an earlier waiver consent no longer applies.
+          self.gift_card_waived_amount = nil
+          return super
+        end
 
         if gift_card_waived_amount.to_d != leftovers.sum { |_card, leftover| leftover }
           errors.add(:base, I18n.t('spree.virtual_gift_card.errors.single_use_not_spent',

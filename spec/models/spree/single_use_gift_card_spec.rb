@@ -120,6 +120,15 @@ RSpec.describe 'Single-use gift cards' do
       expect(order.payments.gift_cards.checkout.sum(:amount)).to eq(order.total)
     end
 
+    it 'drops a waiver consent once the order spends the card in full' do
+      order.update!(gift_card_waived_amount: 500 - order.total)
+      card.update!(amount: order.total)
+      order.add_gift_card_payments
+      expect(complete_payments).to be(true)
+      expect(order.gift_card_waived_amount).to be_nil
+      expect(card.reload.amount_waived).to eq(0)
+    end
+
     it 'charges single-use cards before multi-use ones' do
       multi = create(:redeemable_virtual_gift_card, amount: 500)
       card.update!(amount: 50)
