@@ -35,8 +35,8 @@ en:
         open_amount: "Customer chooses the amount"
         open_amount_label: "The buyer enters the card value; the product price is ignored."
         multi_use: "Can be spent across several orders"
-        multi_use_label: "Unchecked, a card pays for one order with its whole value; a cheaper order completes only if the customer donates the rest."
-        amount_donated: "Donated"
+        multi_use_label: "Unchecked, a card pays for one order with its whole value; a cheaper order completes only if the customer waives the rest."
+        amount_waived: "Waived"
         deactivated_gift_card: "Gift card deactivated"
         editing_gift_card: "Editing Gift Card"
         gift_card: "Gift Card"
@@ -124,7 +124,7 @@ en:
           void: Voided
         allocation: Added
         capture: Used
-        donation: Donated
+        waiver: Waived
         credit: Credit
         invalidate: Invalidated
         void: Credit
@@ -145,7 +145,7 @@ en:
       user_has_no_gift cards: User does not have any available gift cards
       errors:
         unable_to_fund: Unable to pay for order using gift card
-        single_use_not_spent: "This gift card has to be spent in full in one order. Add %{amount} more to the order, donate the rest, or remove the card."
+        single_use_not_spent: "This gift card has to be spent in full in one order. Add %{amount} more to the order, waive the rest, or remove the card."
   solidus_virtual_gift_card:
     card_image:
       filename: gift-card

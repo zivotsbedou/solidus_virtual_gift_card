@@ -11,7 +11,7 @@ class Spree::VirtualGiftCard < Spree::Base
   ALLOCATION_ACTION = 'allocation'
   ADJUSTMENT_ACTION = 'adjustment'
   INVALIDATE_ACTION = 'invalidate'
-  DONATION_ACTION   = 'donation'
+  WAIVER_ACTION     = 'waiver'
 
   attr_accessor :action, :action_amount, :action_originator, :action_authorization_code, :imported
 
@@ -169,11 +169,11 @@ class Spree::VirtualGiftCard < Spree::Base
   def amount_remaining
     return BigDecimal('0.0') if deactivated?
 
-    amount - amount_used - amount_authorized - amount_donated
+    amount - amount_used - amount_authorized - amount_waived
   end
 
   # A single-use card pays for one order with its whole balance, so no value is ever left behind,
-  # unless the customer donates what the order leaves on it.
+  # unless the customer waives what the order leaves on it.
   def single_use?
     !multi_use?
   end
@@ -189,7 +189,7 @@ class Spree::VirtualGiftCard < Spree::Base
       authorization_code = generate_authorization_code
     end
 
-    if validate_authorization(amount, order_currency, donation: donation_for(options[:action_originator]))
+    if validate_authorization(amount, order_currency, waiver: waiver_for(options[:action_originator]))
       update!({
         action: AUTHORIZE_ACTION,
         action_amount: amount,
@@ -204,7 +204,7 @@ class Spree::VirtualGiftCard < Spree::Base
     end
   end
 
-  def validate_authorization(amount, order_currency, donation: 0)
+  def validate_authorization(amount, order_currency, waiver: 0)
     errors.clear # an earlier refusal on this instance must not refuse this attempt
     if !redeemable? || redeemed? || deactivated? || amount.to_d <= 0 || (order && (!order.paid? || order.canceled?))
       errors.add(:base, I18n.t('spree.virtual_gift_card.unable_to_find'))
@@ -212,7 +212,7 @@ class Spree::VirtualGiftCard < Spree::Base
       errors.add(:base, I18n.t('spree.virtual_gift_card.insufficient_funds'))
     elsif single_use? && amount_authorized.positive?
       errors.add(:base, I18n.t('spree.virtual_gift_card.single_use_reserved'))
-    elsif single_use? && amount.to_d != amount_remaining.to_d && amount.to_d + donation.to_d != amount_remaining.to_d
+    elsif single_use? && amount.to_d != amount_remaining.to_d && amount.to_d + waiver.to_d != amount_remaining.to_d
       errors.add(:base, I18n.t('spree.virtual_gift_card.single_use_partial'))
     elsif currency != order_currency
       errors.add(:base, I18n.t('spree.virtual_gift_card.currency_mismatch'))
@@ -252,7 +252,7 @@ class Spree::VirtualGiftCard < Spree::Base
           amount_used: amount_used + amount,
           amount_authorized: amount_authorized - auth_event.amount
         })
-        record_donation(options[:action_originator]) if single_use?
+        record_waiver(options[:action_originator]) if single_use?
         authorization_code
       end
     else
@@ -312,19 +312,19 @@ class Spree::VirtualGiftCard < Spree::Base
 
   private
 
-  # The customer agreed at checkout to donate exactly what the order leaves on this card.
-  def donation_for(originator)
+  # The customer agreed at checkout to waive exactly what the order leaves on this card.
+  def waiver_for(originator)
     return 0 unless single_use? && originator.is_a?(Spree::Payment)
 
-    originator.order&.gift_card_donation_amount.to_d
+    originator.order&.gift_card_waived_amount.to_d
   end
 
-  def record_donation(originator)
+  def record_waiver(originator)
     leftover = amount_remaining
     return unless leftover.positive?
 
-    update!(action: DONATION_ACTION, action_amount: leftover, action_originator: originator,
-      action_authorization_code: generate_authorization_code, amount_donated: amount_donated + leftover)
+    update!(action: WAIVER_ACTION, action_amount: leftover, action_originator: originator,
+      action_authorization_code: generate_authorization_code, amount_waived: amount_waived + leftover)
   end
 
   def open_amount_within_range
@@ -346,8 +346,8 @@ class Spree::VirtualGiftCard < Spree::Base
                Spree::VirtualGiftCard.new(create_gift_card_record_params(amount))
              else
                self.amount_used = amount_used - amount
-               # Refunding everything the card paid cancels the donation it made with that order.
-               self.amount_donated = 0 if single_use? && amount_used.zero? && amount_authorized.zero?
+               # Refunding everything the card paid cancels the waiver it made with that order.
+               self.amount_waived = 0 if single_use? && amount_used.zero? && amount_authorized.zero?
                self
              end
 
@@ -367,7 +367,7 @@ class Spree::VirtualGiftCard < Spree::Base
   end
 
   def store_event
-    return unless saved_change_to_amount? || saved_change_to_amount_used? || saved_change_to_amount_authorized? || saved_change_to_amount_donated? || [ELIGIBLE_ACTION, INVALIDATE_ACTION].include?(action)
+    return unless saved_change_to_amount? || saved_change_to_amount_used? || saved_change_to_amount_authorized? || saved_change_to_amount_waived? || [ELIGIBLE_ACTION, INVALIDATE_ACTION].include?(action)
 
     event = if action
               events.build(action:)

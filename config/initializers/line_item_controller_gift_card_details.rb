@@ -4,8 +4,8 @@ Rails.application.config.to_prepare do
   %i[gift_card gift_card_open_amount gift_card_multi_use gift_card_template_id].each do |attribute|
     Spree::PermittedAttributes.product_attributes << attribute unless Spree::PermittedAttributes.product_attributes.include?(attribute)
   end
-  # The customer's consent, on the confirm step, to donate what an order leaves on a single-use card.
-  Spree::PermittedAttributes.checkout_confirm_attributes << :gift_card_donation_amount unless Spree::PermittedAttributes.checkout_confirm_attributes.include?(:gift_card_donation_amount)
+  # The customer's consent, on the confirm step, to waive what an order leaves on a single-use card.
+  Spree::PermittedAttributes.checkout_confirm_attributes << :gift_card_waived_amount unless Spree::PermittedAttributes.checkout_confirm_attributes.include?(:gift_card_waived_amount)
   Spree::PermittedAttributes.variant_attributes << :gift_card_template_id unless Spree::PermittedAttributes.variant_attributes.include?(:gift_card_template_id)
   Spree::PermittedAttributes.line_item_attributes << { options: [gift_card_details: [:recipient_name, :recipient_email, :gift_message, :purchaser_name, :send_email_at, :amount, :delivery]] }
   if Spree::Config.respond_to?(:line_item_comparison_hooks)

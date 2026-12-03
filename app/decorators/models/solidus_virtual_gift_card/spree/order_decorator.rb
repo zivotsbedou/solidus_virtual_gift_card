@@ -146,7 +146,7 @@ module SolidusVirtualGiftCard
 
       # How much more the order must cost before its single-use cards can be spent in full.
       # Such a card pays for one order with its whole balance, so the order completes only
-      # once it costs that much or the customer donates this amount (gift_card_donation_amount).
+      # once it costs that much or the customer waives this amount (gift_card_waived_amount).
       def gift_card_single_use_shortfall
         remaining_total = total
         matching_gift_cards.sum do |card|
@@ -158,7 +158,7 @@ module SolidusVirtualGiftCard
 
       def gift_card_remainder_settled?
         shortfall = gift_card_single_use_shortfall
-        shortfall.zero? || gift_card_donation_amount.to_d == shortfall
+        shortfall.zero? || gift_card_waived_amount.to_d == shortfall
       end
 
       def display_gift_card_single_use_shortfall
@@ -172,7 +172,7 @@ module SolidusVirtualGiftCard
       private
 
       # Checked before Solidus takes any payment, so a single-use card is never partly spent
-      # unless the customer agreed to donate the rest of it.
+      # unless the customer agreed to waive the rest of it.
       def process_payments_before_complete
         unless gift_card_remainder_settled?
           errors.add(:base, I18n.t('spree.virtual_gift_card.errors.single_use_not_spent',

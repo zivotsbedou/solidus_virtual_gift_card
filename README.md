@@ -43,12 +43,13 @@ not the original order total.
   orders** checked; each card keeps the setting it was bought with. A single-use
   card pays one order with its whole balance, so no value is left on it
   unnoticed. While the order costs less (`order.gift_card_single_use_shortfall`),
-  it completes only if the customer donates exactly that remainder: the confirm
-  step sends it as `order[gift_card_donation_amount]`, the card records a
-  `donation` event and `amount_donated`, and otherwise Solidus takes no payment.
+  it completes only if the customer waives exactly that remainder: the confirm
+  step sends it as `order[gift_card_waived_amount]`, the card records a
+  `waiver` event and `amount_waived`, and otherwise Solidus takes no payment.
+  What a waiver means to the shop, such as a donation, is up to the application.
   The card itself also refuses any partial payment without that consent.
   Single-use cards are charged before multi-use ones. Refunds return to the card
-  as usual; a full refund also cancels the donation. Cards issued before this
+  as usual; a full refund also cancels the waiver. Cards issued before this
   setting existed stay multi-use.
 - Gateway mutations lock the card. Captures and voids are idempotent; cumulative
   refunds cannot exceed a capture. Refunds restore the existing card by default.
