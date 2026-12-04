@@ -102,7 +102,11 @@ first image, else the product's), or onto a plain card of `card_image_size`.
 `card_image_layout` places each field as fractions of the card's width and height;
 a field may set `font` and `fontfile`, `align` its text `:low` (left), `:centre` or `:high`
 (right, so an amount grows leftwards), or be left off the card with `hidden: true`. The amount
-and its `currency` symbol are separate fields, so each can have its own size. Field text comes from the
+and its `currency` symbol are separate fields, so each can have its own size. An amount aligned right
+ends at its box's right edge with the currency in its own box; any other amount carries the currency
+right after it, on its baseline, in the currency's font and size. The amount stays on one
+line and shrinks to its box when too wide; `card_amount_thousands_separator` (e.g. `"\u2006"`) sets
+its thousands apart with a narrower space than the currency's. Field text comes from the
 `solidus_virtual_gift_card.card_image.*` translations. It needs libvips and the
 `ruby-vips` gem. Swap the renderer with `card_image_class`.
 

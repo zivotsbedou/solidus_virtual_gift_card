@@ -18,8 +18,15 @@ module SolidusVirtualGiftCard
       require 'vips'
 
       layout = @template ? @template.card_layout(@config.card_image_layout) : @config.card_image_layout
-      canvas = layout.reject { |_field, style| style[:hidden] }.reduce(background) do |image, (field, style)|
-        field.to_sym == :qr ? draw_qr(image, style) : draw_field(image, field, style)
+      fields = layout.reject { |_field, style| style[:hidden] }.transform_keys(&:to_sym)
+      # Only an amount aligned right ends at a fixed edge; any other amount carries its currency along.
+      currency = fields.delete(:currency) if fields[:amount] && fields[:amount].fetch(:align, :low).to_sym != :high
+      canvas = fields.reduce(background) do |image, (field, style)|
+        case field
+        when :qr then draw_qr(image, style)
+        when :amount then draw_amount(image, style, currency)
+        else draw_field(image, field, style)
+        end
       end
       canvas.write_to_buffer('.png')
     end
@@ -41,14 +48,24 @@ module SolidusVirtualGiftCard
     end
 
     def draw_field(image, field, style)
-      markup = markup_for(field.to_sym)
-      markup.blank? ? image : draw(image, markup, style)
+      markup = markup_for(field)
+      markup.blank? ? image : draw(image, style) { markup }
+    end
+
+    # The amount on one line, followed on its baseline by the currency in the currency's font and size.
+    def draw_amount(image, style, currency)
+      draw(image, style, one_line: true) do |scale|
+        next markup_for(:amount) unless currency
+
+        font = "#{currency.fetch(:font, 'sans')} #{(currency.fetch(:size) * image.height * scale).round}"
+        "#{markup_for(:amount)}<span font=\"#{ERB::Util.html_escape(font)}\">\u200A#{markup_for(:currency)}</span>" # a hair space, as the artwork sets it
+      end
     end
 
     # Pango markup, with customer-entered text escaped.
     def markup_for(field)
       value = case field
-              when :amount then money.format(symbol: false)
+              when :amount then money.format(symbol: false, **{ thousands_separator: @config.card_amount_thousands_separator }.compact)
               when :currency then money.currency.symbol
               when :code then @gift_card.formatted_redemption_code
               else @gift_card.public_send(field)
@@ -60,25 +77,38 @@ module SolidusVirtualGiftCard
       ::Spree::Money.new(@gift_card.amount, currency: @gift_card.currency)
     end
 
-    def draw(image, markup, style)
-      # A field is a box: text wraps at its width, aligns within it (left by default), and is cut at its height.
+    # A field is a box: text wraps at its width, aligns within it (left by default), and is cut at its height.
+    # A one-line field never wraps: when too wide it shrinks to the box width, keeping its baseline.
+    # The block gives the markup at a scale of its font sizes.
+    def draw(image, style, one_line: false)
       align = style.fetch(:align, :low).to_sym
       width = (style.fetch(:width) * image.width).round
-      mask = Vips::Image.text(
-        markup,
-        font: "#{style.fetch(:font, 'sans')} #{(style.fetch(:size) * image.height).round}",
-        fontfile: style[:fontfile],
-        width: width,
-        align: align,
-        dpi: 72,
-        wrap: :word
-      )
+      size = (style.fetch(:size) * image.height).round
+      mask = text(yield(1), style, size, width: one_line ? nil : width, align: align)
+      y = (style.fetch(:y) * image.height).round
+      if one_line && mask.width > width
+        scale = width.fdiv(mask.width)
+        fitted = text(yield(scale), style, (size * scale).floor, align: align)
+        y += mask.height - fitted.height
+        mask = fitted
+      end
       height = style[:height] && (style[:height] * image.height).round
       mask = mask.crop(0, 0, mask.width, height) if height && mask.height > height
       x = (style.fetch(:x) * image.width).round
       x += { low: 0, centre: (width - mask.width) / 2, high: width - mask.width }.fetch(align)
       ink = mask.new_from_image(color(style.fetch(:color, [33, 33, 33]))).copy(interpretation: :srgb).bandjoin(mask)
-      opaque(image.bandjoin(255).composite2(ink, :over, x: x, y: (style.fetch(:y) * image.height).round))
+      opaque(image.bandjoin(255).composite2(ink, :over, x: x, y: y))
+    end
+
+    def text(markup, style, size, align:, width: nil)
+      Vips::Image.text(
+        markup,
+        font: "#{style.fetch(:font, 'sans')} #{size}",
+        fontfile: style[:fontfile],
+        align: align,
+        dpi: 72,
+        **(width ? { width: width, wrap: :word } : {})
+      )
     end
 
     def color(value)
