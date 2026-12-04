@@ -18,8 +18,15 @@ module SolidusVirtualGiftCard
       require 'vips'
 
       layout = @template ? @template.card_layout(@config.card_image_layout) : @config.card_image_layout
-      canvas = layout.reject { |_field, style| style[:hidden] }.reduce(background) do |image, (field, style)|
-        field.to_sym == :qr ? draw_qr(image, style) : draw_field(image, field, style)
+      fields = layout.reject { |_field, style| style[:hidden] }.transform_keys(&:to_sym)
+      # Only an amount aligned right ends at a fixed edge; any other amount carries its currency along.
+      currency = fields.delete(:currency) if fields[:amount] && fields[:amount].fetch(:align, :low).to_sym != :high
+      canvas = fields.reduce(background) do |image, (field, style)|
+        case field
+        when :qr then draw_qr(image, style)
+        when :amount then draw_amount(image, style, currency)
+        else draw_field(image, field, style)
+        end
       end
       canvas.write_to_buffer('.png')
     end
@@ -41,8 +48,18 @@ module SolidusVirtualGiftCard
     end
 
     def draw_field(image, field, style)
-      markup = markup_for(field.to_sym)
-      markup.blank? ? image : draw(image, markup, style, one_line: field.to_sym == :amount)
+      markup = markup_for(field)
+      markup.blank? ? image : draw(image, style) { markup }
+    end
+
+    # The amount on one line, followed on its baseline by the currency in the currency's font and size.
+    def draw_amount(image, style, currency)
+      draw(image, style, one_line: true) do |scale|
+        next markup_for(:amount) unless currency
+
+        font = "#{currency.fetch(:font, 'sans')} #{(currency.fetch(:size) * image.height * scale).round}"
+        "#{markup_for(:amount)}<span font=\"#{ERB::Util.html_escape(font)}\">\u200A#{markup_for(:currency)}</span>" # a hair space, as the artwork sets it
+      end
     end
 
     # Pango markup, with customer-entered text escaped.
@@ -62,14 +79,16 @@ module SolidusVirtualGiftCard
 
     # A field is a box: text wraps at its width, aligns within it (left by default), and is cut at its height.
     # A one-line field never wraps: when too wide it shrinks to the box width, keeping its baseline.
-    def draw(image, markup, style, one_line: false)
+    # The block gives the markup at a scale of its font sizes.
+    def draw(image, style, one_line: false)
       align = style.fetch(:align, :low).to_sym
       width = (style.fetch(:width) * image.width).round
       size = (style.fetch(:size) * image.height).round
-      mask = text(markup, style, size, width: one_line ? nil : width, align: align)
+      mask = text(yield(1), style, size, width: one_line ? nil : width, align: align)
       y = (style.fetch(:y) * image.height).round
       if one_line && mask.width > width
-        fitted = text(markup, style, size * width / mask.width, align: align)
+        scale = width.fdiv(mask.width)
+        fitted = text(yield(scale), style, (size * scale).floor, align: align)
         y += mask.height - fitted.height
         mask = fitted
       end
