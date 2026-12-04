@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The amount on a card stays on one line, shrinking to its box when too wide;
+  `card_amount_thousands_separator` sets its thousands separator.
 - Card templates can align a field's text left, centred or right, and leave any
   field (such as the message) off the card. The amount and its currency symbol
   are separate fields with their own size; the default layout right-aligns the

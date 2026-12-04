@@ -88,6 +88,42 @@ describe SolidusVirtualGiftCard::CardImage do
     expect(inked.call(5, 1049...1748)).to all(be >= 1223) # the currency, in its own box
   end
 
+  context 'with an amount in a narrow box' do
+    before do
+      allow(SolidusVirtualGiftCard::Config).to receive(:card_image_layout).and_return(
+        amount: { x: 0.1, y: 0.1, width: 0.3, size: 0.2, align: 'high' }
+      )
+    end
+
+    # Inked columns and rows of the card.
+    def ink(amount)
+      gift_card.amount = amount
+      columns, rows = (decode(described_class.new(gift_card).to_png).colourspace(:b_w) < 128).project
+      [(0...columns.width).select { |x| columns.getpoint(x, 0).first.positive? }.minmax,
+       (0...rows.height).select { |y| rows.getpoint(0, y).first.positive? }.minmax]
+    end
+
+    it 'shrinks a long amount into its box on one line, on the same baseline' do
+      allow(SolidusVirtualGiftCard::Config).to receive(:card_amount_thousands_separator).and_return(' ') # no descender
+      short_columns, short_rows = ink(5)
+      long_columns, long_rows = ink(20_000)
+
+      expect(long_columns.first).to be >= 174 # the box's left edge
+      expect(long_columns.last).to be_within(20).of(short_columns.last)
+      expect(long_rows.last).to be_within(5).of(short_rows.last)
+    end
+
+    it 'sets thousands apart with the configured separator' do
+      widths = ["\u2003", "\u2006"].map do |separator| # em space, six-per-em space
+        allow(SolidusVirtualGiftCard::Config).to receive(:card_amount_thousands_separator).and_return(separator)
+        columns, = ink(1_500)
+        columns.last - columns.first
+      end
+
+      expect(widths.last).to be < widths.first
+    end
+  end
+
   it 'leaves out hidden fields' do
     allow(SolidusVirtualGiftCard::Config).to receive(:card_image_layout).and_return(
       gift_message: { x: 0.1, y: 0.1, width: 0.8, size: 0.2, hidden: true }
