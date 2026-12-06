@@ -24,4 +24,4 @@ it:
         dear_customer: "Gentile CLiente"
         your_gift_card_code: "ecco il codice della tua Gift Card"
         gift_card_code: "Codice Gift Card: %{code}"
-        subject: "Il codice della tua Gift Card"
+        subject: "%{store} Il codice della tua Gift Card"

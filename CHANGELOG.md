@@ -3,8 +3,9 @@
 ## Unreleased
 
 - The gift card email attaches the card image as a file to save and print, as well
-  as showing it in the message, and names the store in its subject (it showed
-  the store object).
+  as showing it in the message. Its subject names the store through the
+  `%{store}` placeholder of `spree.gift_card_mailer.gift_card_email.subject`, so
+  a translation can leave the name out (it showed the store object).
 - The template editor previews sample texts that staff type in (the amount, the
   recipient and any other text field on the card); they are never saved.
 - The amount's `currency_after` setting draws the currency right after the amount,

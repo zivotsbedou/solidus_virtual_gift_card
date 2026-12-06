@@ -6,7 +6,7 @@ class Spree::GiftCardMailer < Spree::BaseMailer
     @order = @gift_card.line_item.order
 
     store = @order.store
-    subject = "#{store.name} #{I18n.t('spree.gift_card_mailer.gift_card_email.subject')}"
+    subject = I18n.t('spree.gift_card_mailer.gift_card_email.subject', store: store.name)
 
     if SolidusVirtualGiftCard::Config.card_image
       card = SolidusVirtualGiftCard::Config.card_image_class.new(@gift_card)

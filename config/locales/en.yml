@@ -117,7 +117,7 @@ en:
         dear_customer: "Dear customer"
         your_gift_card_code: "Here is your gift card code"
         gift_card_code: "Gift card code: %{code}"
-        subject: "Your gift card code"
+        subject: "%{store} Your gift card code"
     listing_gift_cards: "Listing Gift Cards"
     virtual_gift_card:
       code: Code
