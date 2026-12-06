@@ -11,6 +11,19 @@
 <% end %>
 <fieldset>
   <legend><%= t('spree.admin.gift_card_templates.preview') %></legend>
+  <%# Sample texts only change the preview; they are never saved. %>
+  <p id="gift_card_layout_sample">
+    <% sample_texts.slice(*@object.card_layout.keys.map(&:to_sym)).each do |field, value| %>
+      <label><%= t(field, scope: 'spree.admin.gift_card_templates.fields') %>
+        <% if field == :amount %>
+          <input type="number" name="sample[amount]" value="<%= value.to_i %>" min="1" step="1" style="width: 7em;">
+        <% else %>
+          <input type="text" name="sample[<%= field %>]" value="<%= value %>" maxlength="1000">
+        <% end %>
+      </label>
+    <% end %>
+    <span class="info"><%= t('spree.admin.gift_card_templates.sample_hint') %></span>
+  </p>
   <div id="gift_card_layout_canvas" style="position: relative; display: inline-block; max-width: 100%; user-select: none;">
     <%= image_tag preview_admin_gift_card_template_path(@object, v: @object.updated_at.to_i), id: 'gift_card_layout_preview', alt: t('spree.admin.gift_card_templates.preview'), draggable: false, style: 'display: block; max-width: 100%; height: auto;' %>
     <% hex = ->(value) { value.is_a?(Array) ? format('#%02x%02x%02x', *value) : value } %>
@@ -46,6 +59,7 @@
     const preview = document.getElementById('gift_card_layout_preview')
     const canvas = document.getElementById('gift_card_layout_canvas')
     const panel = document.getElementById('gift_card_layout_field')
+    const sample = document.getElementById('gift_card_layout_sample')
     const layoutField = form.elements['gift_card_template[layout]']
     const layout = JSON.parse(layoutField.value || '{}')
     const pointsPerHeight = 105 / 25.4 * 72 // sizes are fractions of the A6 card's 105 mm height
@@ -55,6 +69,7 @@
     // Redraw the preview from the unsaved form.
     const refresh = () => {
       const params = new URLSearchParams({ 'gift_card_template[layout]': layoutField.value })
+      sample.querySelectorAll('input').forEach((input) => params.set(input.name, input.value))
       preview.src = `<%= preview_admin_gift_card_template_path(@object) %>?${params}`
     }
 
@@ -112,6 +127,11 @@
       place(selected)
       // Keep the form current at once; only the preview waits for typing to stop.
       save(selected)
+      clearTimeout(timer)
+      timer = setTimeout(refresh, 400)
+    })
+
+    sample.addEventListener('input', () => {
       clearTimeout(timer)
       timer = setTimeout(refresh, 400)
     })

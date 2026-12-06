@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The template editor previews sample texts that staff type in (the amount, the
+  recipient and any other text field on the card); they are never saved.
 - The amount on a card stays on one line, shrinking to its box when too wide;
   `card_amount_thousands_separator` sets its thousands separator. An amount not
   aligned right carries its currency right after it.
