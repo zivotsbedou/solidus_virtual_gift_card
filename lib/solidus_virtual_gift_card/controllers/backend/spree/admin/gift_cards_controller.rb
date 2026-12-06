@@ -52,7 +52,11 @@ class Spree::Admin::GiftCardsController < Spree::Admin::BaseController # rubocop
   end
 
   def send_email
-    @gift_card.send_email(force: true)
+    if @gift_card.send_email(force: true)
+      flash[:success] = I18n.t('spree.admin.gift_cards.sent_again', email: @gift_card.delivery_email)
+    else
+      flash[:error] = I18n.t('spree.admin.gift_cards.not_sent')
+    end
     redirect_back(fallback_location: admin_orders_path)
   end
 

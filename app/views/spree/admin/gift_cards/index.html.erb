@@ -53,7 +53,7 @@
             <td class="align-center"></td>
           <% end %>
           <td class="actions" data-hook="admin_gift_card_index_row_actions">
-            <%= link_to_edit gift_card, url: edit_admin_gift_card_path(gift_card), no_text: true, class: 'edit' if can?(:edit, gift_card) %>
+            <%= link_to_edit gift_card, url: edit_admin_order_gift_card_path(gift_card.order, gift_card), no_text: true, class: 'edit' if can?(:edit, gift_card) %>
           </td>
         </tr>
       <% end %>
