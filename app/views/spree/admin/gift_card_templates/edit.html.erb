@@ -11,6 +11,19 @@
 <% end %>
 <fieldset>
   <legend><%= t('spree.admin.gift_card_templates.preview') %></legend>
+  <%# Sample texts only change the preview; they are never saved. %>
+  <p id="gift_card_layout_sample">
+    <% sample_texts.slice(*@object.card_layout.keys.map(&:to_sym)).each do |field, value| %>
+      <label><%= t(field, scope: 'spree.admin.gift_card_templates.fields') %>
+        <% if field == :amount %>
+          <input type="number" name="sample[amount]" value="<%= value.to_i %>" min="1" step="1" style="width: 7em;">
+        <% else %>
+          <input type="text" name="sample[<%= field %>]" value="<%= value %>" maxlength="1000">
+        <% end %>
+      </label>
+    <% end %>
+    <span class="info"><%= t('spree.admin.gift_card_templates.sample_hint') %></span>
+  </p>
   <div id="gift_card_layout_canvas" style="position: relative; display: inline-block; max-width: 100%; user-select: none;">
     <%= image_tag preview_admin_gift_card_template_path(@object, v: @object.updated_at.to_i), id: 'gift_card_layout_preview', alt: t('spree.admin.gift_card_templates.preview'), draggable: false, style: 'display: block; max-width: 100%; height: auto;' %>
     <% hex = ->(value) { value.is_a?(Array) ? format('#%02x%02x%02x', *value) : value } %>
@@ -18,7 +31,7 @@
       <div data-field="<%= field %>" data-name="<%= t(field, scope: 'spree.admin.gift_card_templates.fields', default: field.to_s.humanize) %>"
            data-x="<%= style[:x] %>" data-y="<%= style[:y] %>" data-width="<%= style[:width] %>" data-size="<%= style[:size] %>"
            data-height="<%= style[:height] || (style[:size] * 1.25).round(4) %>" <%= 'data-qr' if field.to_sym == :qr %>
-           data-font="<%= style[:font] %>" data-align="<%= style.fetch(:align, :low) %>" data-hidden="<%= style[:hidden].present? %>" data-color="<%= hex.(style.fetch(:color, field.to_sym == :qr ? [45, 49, 66] : [33, 33, 33])) %>"
+           data-font="<%= style[:font] %>" data-align="<%= style.fetch(:align, :low) %>" data-hidden="<%= style[:hidden].present? %>" <% if field.to_sym == :amount %>data-currency-after="<%= SolidusVirtualGiftCard::CardImage.currency_after?(style) %>"<% end %> data-color="<%= hex.(style.fetch(:color, field.to_sym == :qr ? [45, 49, 66] : [33, 33, 33])) %>"
            data-background="<%= hex.(style.fetch(:background, [255, 255, 255])) %>"
            style="position: absolute; box-sizing: border-box; border: 1px dashed #e11d48; background: rgba(225, 29, 72, 0.08); cursor: move; touch-action: none;">
         <span style="position: absolute; left: 0; bottom: 100%; padding: 0 3px; font-size: 10px; line-height: 14px; white-space: nowrap; color: #fff; background: #e11d48;"><%= t(field, scope: 'spree.admin.gift_card_templates.fields', default: field.to_s.humanize) %></span>
@@ -37,6 +50,8 @@
     <label><%= t('spree.admin.gift_card_templates.font_color') %> <input type="color" data-key="color"></label>
     <label data-qr><%= t('spree.admin.gift_card_templates.qr_background') %> <input type="color" data-key="background"></label>
     <label><input type="checkbox" data-key="hidden"> <%= t('spree.admin.gift_card_templates.hidden') %></label>
+    <%# Ticked, the currency is drawn right after the amount; its box then only sets its font, size and colour. %>
+    <label data-currency hidden><input type="checkbox" data-after> <%= t('spree.admin.gift_card_templates.currency_after') %></label>
   </p>
   <p><button type="button" id="gift_card_layout_reset_layout" class="btn btn-default"><%= t('spree.admin.gift_card_templates.reset_layout') %></button></p>
 </fieldset>
@@ -46,6 +61,7 @@
     const preview = document.getElementById('gift_card_layout_preview')
     const canvas = document.getElementById('gift_card_layout_canvas')
     const panel = document.getElementById('gift_card_layout_field')
+    const sample = document.getElementById('gift_card_layout_sample')
     const layoutField = form.elements['gift_card_template[layout]']
     const layout = JSON.parse(layoutField.value || '{}')
     const pointsPerHeight = 105 / 25.4 * 72 // sizes are fractions of the A6 card's 105 mm height
@@ -55,6 +71,7 @@
     // Redraw the preview from the unsaved form.
     const refresh = () => {
       const params = new URLSearchParams({ 'gift_card_template[layout]': layoutField.value })
+      sample.querySelectorAll('input').forEach((input) => params.set(input.name, input.value))
       preview.src = `<%= preview_admin_gift_card_template_path(@object) %>?${params}`
     }
 
@@ -71,16 +88,29 @@
       })
     }
     const boxes = canvas.querySelectorAll('[data-field]')
+    const amountBox = canvas.querySelector('[data-field=amount]')
+    const currencyBox = canvas.querySelector('[data-field=currency]')
+    const follows = () => amountBox && currencyBox && amountBox.dataset.currencyAfter === 'true'
+    // A currency drawn after the amount keeps its box for its style, shown grey since its place is unused.
+    const showCurrency = () => {
+      if (!currencyBox) return
+      const grey = follows()
+      Object.assign(currencyBox.style, { borderColor: grey ? '#9ca3af' : '#e11d48', background: grey ? 'rgba(156, 163, 175, 0.15)' : 'rgba(225, 29, 72, 0.08)' })
+      currencyBox.querySelectorAll('span').forEach((part) => { part.style.background = grey ? '#9ca3af' : '#e11d48' })
+      panel.querySelector('label[data-currency]').hidden = !amountBox || selected !== currencyBox
+      panel.querySelector('[data-after]').checked = grey
+    }
     boxes.forEach(place)
     preview.addEventListener('load', () => boxes.forEach(place), { once: true })
 
     const save = (box) => {
-      const { x, y, width, height, size, font, color, background, align, hidden } = box.dataset
+      const { x, y, width, height, size, font, color, background, align, hidden, currencyAfter } = box.dataset
       const entry = 'qr' in box.dataset
         ? { x: +x, y: +y, size: +size, color, background }
         : { x: +x, y: +y, width: +width, height: +height, size: +size, font, color, align }
       if (!font) delete entry.font
       if (hidden === 'true') entry.hidden = true
+      if (currencyAfter) entry.currency_after = currencyAfter === 'true'
       layout[box.dataset.field] = entry
       layoutField.value = JSON.stringify(layout)
     }
@@ -99,9 +129,17 @@
       panel.querySelector('[data-key=points]').value = Math.round(box.dataset.size * pointsPerHeight * 2) / 2
       panel.querySelector('[data-key=color]').value = box.dataset.color
       panel.querySelector('[data-key=background]').value = box.dataset.background
+      showCurrency()
     }
 
     panel.addEventListener('input', (event) => {
+      if ('after' in event.target.dataset) {
+        amountBox.dataset.currencyAfter = event.target.checked
+        showCurrency()
+        save(amountBox)
+        refresh()
+        return
+      }
       const { key } = event.target.dataset
       if (key === 'points') {
         if (!(event.target.value > 0)) return
@@ -112,6 +150,11 @@
       place(selected)
       // Keep the form current at once; only the preview waits for typing to stop.
       save(selected)
+      clearTimeout(timer)
+      timer = setTimeout(refresh, 400)
+    })
+
+    sample.addEventListener('input', () => {
       clearTimeout(timer)
       timer = setTimeout(refresh, 400)
     })
@@ -152,6 +195,8 @@
       }, { once: true })
     })
 
+
+    showCurrency()
 
     document.getElementById('gift_card_layout_reset_layout').addEventListener('click', () => {
       layoutField.value = ''

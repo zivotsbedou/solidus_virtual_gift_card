@@ -19,8 +19,7 @@ module SolidusVirtualGiftCard
 
       layout = @template ? @template.card_layout(@config.card_image_layout) : @config.card_image_layout
       fields = layout.reject { |_field, style| style[:hidden] }.transform_keys(&:to_sym)
-      # Only an amount aligned right ends at a fixed edge; any other amount carries its currency along.
-      currency = fields.delete(:currency) if fields[:amount] && fields[:amount].fetch(:align, :low).to_sym != :high
+      currency = fields.delete(:currency) if fields[:amount] && self.class.currency_after?(fields[:amount])
       canvas = fields.reduce(background) do |image, (field, style)|
         case field
         when :qr then draw_qr(image, style)
@@ -29,6 +28,12 @@ module SolidusVirtualGiftCard
         end
       end
       canvas.write_to_buffer('.png')
+    end
+
+    # Whether the amount carries its currency right after it (the currency's own box then only lends
+    # its font, size and colour). Without the setting, an amount not aligned right carries it.
+    def self.currency_after?(amount_style)
+      amount_style.fetch(:currency_after) { amount_style.fetch(:align, :low).to_sym != :high }
     end
 
     def filename

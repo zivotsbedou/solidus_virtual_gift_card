@@ -10,6 +10,8 @@ en:
         background_hint: "PNG or JPEG artwork with the card's fixed texts, 1748 × 1240 px (A6 landscape at 300 dpi)."
 
         preview: Preview
+        sample_hint: Sample texts change only the preview.
+        currency_after: Right after the amount
         reset_layout: Use the default layout
         font: Font
         font_size: Size (pt)

@@ -45,6 +45,25 @@ describe 'Gift card template administration', type: :request do
     expect(template.reload.layout).to be_nil
   end
 
+  it 'previews the sample texts staff type in' do
+    template = Spree::GiftCardTemplate.create!(name: 'Champagne')
+    cards = []
+    allow(SolidusVirtualGiftCard::CardImage).to receive(:new).and_wrap_original { |original, card, **options| cards << card; original.call(card, **options) }
+
+    get "/admin/gift_card_templates/#{template.id}/preview", params: { sample: { amount: '12000', recipient_name: 'Babička', gift_message: '' } }
+
+    expect(response.media_type).to eq('image/png')
+    expect(cards.sole).to have_attributes(amount: 12_000, recipient_name: 'Babička', gift_message: '', purchaser_name: 'Mike')
+  end
+
+  it 'offers sample texts for the fields on the card' do
+    template = Spree::GiftCardTemplate.create!(name: 'Champagne')
+
+    get "/admin/gift_card_templates/#{template.id}/edit"
+
+    expect(response.body).to include('name="sample[amount]"', 'name="sample[recipient_name]"')
+  end
+
   it 'ignores an invalid layout in the preview' do
     template = Spree::GiftCardTemplate.create!(name: 'Champagne')
 

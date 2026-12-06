@@ -43,10 +43,11 @@ describe Spree::GiftCardTemplate do
   end
 
   it 'aligns or hides fields where staff say so' do
-    template = described_class.new(name: 'Tidy', layout: '{"code":{"align":"high","hidden":true}}')
+    template = described_class.new(name: 'Tidy', layout: '{"code":{"align":"high","hidden":true},"amount":{"currency_after":true}}')
 
     expect(template).to be_valid
     expect(template.card_layout(base)[:code]).to include(align: 'high', hidden: true)
+    expect(template.card_layout(base.merge(amount: { x: 0.1 }))[:amount]).to include(currency_after: true)
   end
 
   it 'takes a layout with symbol keys' do
@@ -73,7 +74,7 @@ describe Spree::GiftCardTemplate do
   end
 
   it 'rejects layouts that are not fractions of the card, known fonts and colours' do
-    ['{"code":{"x":2}}', '{"code":{"colour":"red"}}', 'not json', '{"code":{"color":"red"}}', '{"code":{"font":"Comic Sans"}}', '{"code":{"align":"justify"}}', '{"code":{"hidden":"yes"}}'].each do |layout|
+    ['{"code":{"x":2}}', '{"code":{"colour":"red"}}', 'not json', '{"code":{"color":"red"}}', '{"code":{"font":"Comic Sans"}}', '{"code":{"align":"justify"}}', '{"code":{"hidden":"yes"}}', '{"amount":{"currency_after":"yes"}}'].each do |layout|
       expect(described_class.new(name: 'Bad', layout: layout)).not_to be_valid, layout
     end
   end
