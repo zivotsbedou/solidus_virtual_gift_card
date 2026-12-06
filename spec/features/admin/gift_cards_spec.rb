@@ -28,6 +28,15 @@ describe "Gift Cards", type: :feature do
     expect(page).to have_content(gift_card.formatted_redemption_code)
   end
 
+  it "sends a card again to the address it was delivered to, from the list" do
+    gift_card.update!(sent_at: 1.day.ago)
+    visit spree.admin_gift_cards_path
+    find("a.edit").click
+
+    expect { click_button "Send the card again" }.to have_enqueued_mail(Spree::GiftCardMailer, :gift_card_email)
+    expect(page).to have_content("The card is on its way to #{gift_card.delivery_email}.")
+  end
+
   describe "edit gift card" do
     let(:new_recipient_name) { "Heidi" }
     let(:new_recipient_email) { "heidi@gmail.com" }

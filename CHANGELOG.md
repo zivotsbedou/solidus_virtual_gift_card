@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Staff can send a card again from its page, which the card list now opens; it
+  goes to the card's delivery address after a confirmation naming it.
 - The gift card email attaches the card image as a file to save and print, as well
   as showing it in the message. Its subject names the store through the
   `%{store}` placeholder of `spree.gift_card_mailer.gift_card_email.subject`, so
