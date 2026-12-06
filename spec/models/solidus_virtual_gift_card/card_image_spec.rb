@@ -144,6 +144,23 @@ describe SolidusVirtualGiftCard::CardImage do
     expect(short_bottom).to be < 620 # nothing in the currency's own box
   end
 
+  it 'keeps the currency in its own box when the amount is set not to carry it' do
+    allow(SolidusVirtualGiftCard::Config).to receive(:card_image_layout).and_return(
+      amount: { x: 0.1, y: 0.1, width: 0.8, size: 0.2, currency_after: false },
+      currency: { x: 0.85, y: 0.6, width: 0.1, size: 0.1 }
+    )
+    rows = (decode(described_class.new(gift_card).to_png).colourspace(:b_w) < 128).project.last
+
+    expect((0...rows.height).select { |y| rows.getpoint(0, y).first.positive? }.max).to be > 744 # the currency, in its own box
+  end
+
+  it 'lets the amount carry its currency whatever its alignment' do
+    expect(described_class.currency_after?(align: 'high', currency_after: true)).to be(true)
+    expect(described_class.currency_after?(align: 'low', currency_after: false)).to be(false)
+    expect(described_class.currency_after?(align: 'high')).to be(false)
+    expect(described_class.currency_after?({})).to be(true)
+  end
+
   it 'leaves out hidden fields' do
     allow(SolidusVirtualGiftCard::Config).to receive(:card_image_layout).and_return(
       gift_message: { x: 0.1, y: 0.1, width: 0.8, size: 0.2, hidden: true }

@@ -31,7 +31,7 @@
       <div data-field="<%= field %>" data-name="<%= t(field, scope: 'spree.admin.gift_card_templates.fields', default: field.to_s.humanize) %>"
            data-x="<%= style[:x] %>" data-y="<%= style[:y] %>" data-width="<%= style[:width] %>" data-size="<%= style[:size] %>"
            data-height="<%= style[:height] || (style[:size] * 1.25).round(4) %>" <%= 'data-qr' if field.to_sym == :qr %>
-           data-font="<%= style[:font] %>" data-align="<%= style.fetch(:align, :low) %>" data-hidden="<%= style[:hidden].present? %>" data-color="<%= hex.(style.fetch(:color, field.to_sym == :qr ? [45, 49, 66] : [33, 33, 33])) %>"
+           data-font="<%= style[:font] %>" data-align="<%= style.fetch(:align, :low) %>" data-hidden="<%= style[:hidden].present? %>" <% if field.to_sym == :amount %>data-currency-after="<%= SolidusVirtualGiftCard::CardImage.currency_after?(style) %>"<% end %> data-color="<%= hex.(style.fetch(:color, field.to_sym == :qr ? [45, 49, 66] : [33, 33, 33])) %>"
            data-background="<%= hex.(style.fetch(:background, [255, 255, 255])) %>"
            style="position: absolute; box-sizing: border-box; border: 1px dashed #e11d48; background: rgba(225, 29, 72, 0.08); cursor: move; touch-action: none;">
         <span style="position: absolute; left: 0; bottom: 100%; padding: 0 3px; font-size: 10px; line-height: 14px; white-space: nowrap; color: #fff; background: #e11d48;"><%= t(field, scope: 'spree.admin.gift_card_templates.fields', default: field.to_s.humanize) %></span>
@@ -50,7 +50,8 @@
     <label><%= t('spree.admin.gift_card_templates.font_color') %> <input type="color" data-key="color"></label>
     <label data-qr><%= t('spree.admin.gift_card_templates.qr_background') %> <input type="color" data-key="background"></label>
     <label><input type="checkbox" data-key="hidden"> <%= t('spree.admin.gift_card_templates.hidden') %></label>
-    <%# An amount not aligned right carries its currency right after it; the currency box only lends its style. %>
+    <label data-amount hidden><input type="checkbox" data-key="currencyAfter"> <%= t('spree.admin.gift_card_templates.currency_after') %></label>
+    <%# An amount that carries its currency: the currency box only lends its style. %>
     <span data-follow hidden>
       <br><strong><%= t('spree.admin.gift_card_templates.currency_after_amount') %></strong>
       <label><%= t('spree.admin.gift_card_templates.font') %>
@@ -98,10 +99,11 @@
     const amountBox = canvas.querySelector('[data-field=amount]')
     const currencyBox = canvas.querySelector('[data-field=currency]')
     const follow = panel.querySelector('[data-follow]')
-    // Only a right-aligned amount leaves the currency in its own box; otherwise the currency follows the amount.
-    const follows = () => amountBox && currencyBox && amountBox.dataset.align !== 'high'
+    const follows = () => amountBox && currencyBox && amountBox.dataset.currencyAfter === 'true'
     const showCurrency = () => {
       if (currencyBox) currencyBox.style.display = follows() ? 'none' : ''
+      panel.querySelector('label[data-amount]').hidden = selected !== amountBox
+      if (amountBox) panel.querySelector('[data-key=currencyAfter]').checked = amountBox.dataset.currencyAfter === 'true'
       follow.hidden = !(follows() && selected === amountBox)
       if (follow.hidden) return
       follow.querySelector('[data-currency-key=font]').value = currencyBox.dataset.font
@@ -112,12 +114,13 @@
     preview.addEventListener('load', () => boxes.forEach(place), { once: true })
 
     const save = (box) => {
-      const { x, y, width, height, size, font, color, background, align, hidden } = box.dataset
+      const { x, y, width, height, size, font, color, background, align, hidden, currencyAfter } = box.dataset
       const entry = 'qr' in box.dataset
         ? { x: +x, y: +y, size: +size, color, background }
         : { x: +x, y: +y, width: +width, height: +height, size: +size, font, color, align }
       if (!font) delete entry.font
       if (hidden === 'true') entry.hidden = true
+      if (currencyAfter) entry.currency_after = currencyAfter === 'true'
       layout[box.dataset.field] = entry
       layoutField.value = JSON.stringify(layout)
     }
@@ -161,7 +164,7 @@
         selected.dataset[key] = event.target.type === 'checkbox' ? event.target.checked : event.target.value
       }
       place(selected)
-      if (key === 'align') showCurrency()
+      if (key === 'currencyAfter') showCurrency()
       // Keep the form current at once; only the preview waits for typing to stop.
       save(selected)
       clearTimeout(timer)
