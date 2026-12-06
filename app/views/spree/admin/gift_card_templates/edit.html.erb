@@ -50,16 +50,8 @@
     <label><%= t('spree.admin.gift_card_templates.font_color') %> <input type="color" data-key="color"></label>
     <label data-qr><%= t('spree.admin.gift_card_templates.qr_background') %> <input type="color" data-key="background"></label>
     <label><input type="checkbox" data-key="hidden"> <%= t('spree.admin.gift_card_templates.hidden') %></label>
-    <label data-amount hidden><input type="checkbox" data-key="currencyAfter"> <%= t('spree.admin.gift_card_templates.currency_after') %></label>
-    <%# An amount that carries its currency: the currency box only lends its style. %>
-    <span data-follow hidden>
-      <br><strong><%= t('spree.admin.gift_card_templates.currency_after_amount') %></strong>
-      <label><%= t('spree.admin.gift_card_templates.font') %>
-        <select data-currency-key="font"><% SolidusVirtualGiftCard::Config.card_image_fonts.each do |font| %><option><%= font %></option><% end %></select></label>
-      <label><%= t('spree.admin.gift_card_templates.font_size') %>
-        <input type="number" data-currency-key="points" min="4" max="200" step="0.5" style="width: 5em;"></label>
-      <label><%= t('spree.admin.gift_card_templates.font_color') %> <input type="color" data-currency-key="color"></label>
-    </span>
+    <%# Ticked, the currency is drawn right after the amount; its box then only sets its font, size and colour. %>
+    <label data-currency hidden><input type="checkbox" data-after> <%= t('spree.admin.gift_card_templates.currency_after') %></label>
   </p>
   <p><button type="button" id="gift_card_layout_reset_layout" class="btn btn-default"><%= t('spree.admin.gift_card_templates.reset_layout') %></button></p>
 </fieldset>
@@ -98,17 +90,15 @@
     const boxes = canvas.querySelectorAll('[data-field]')
     const amountBox = canvas.querySelector('[data-field=amount]')
     const currencyBox = canvas.querySelector('[data-field=currency]')
-    const follow = panel.querySelector('[data-follow]')
     const follows = () => amountBox && currencyBox && amountBox.dataset.currencyAfter === 'true'
+    // A currency drawn after the amount keeps its box for its style, shown grey since its place is unused.
     const showCurrency = () => {
-      if (currencyBox) currencyBox.style.display = follows() ? 'none' : ''
-      panel.querySelector('label[data-amount]').hidden = selected !== amountBox
-      if (amountBox) panel.querySelector('[data-key=currencyAfter]').checked = amountBox.dataset.currencyAfter === 'true'
-      follow.hidden = !(follows() && selected === amountBox)
-      if (follow.hidden) return
-      follow.querySelector('[data-currency-key=font]').value = currencyBox.dataset.font
-      follow.querySelector('[data-currency-key=points]').value = Math.round(currencyBox.dataset.size * pointsPerHeight * 2) / 2
-      follow.querySelector('[data-currency-key=color]').value = currencyBox.dataset.color
+      if (!currencyBox) return
+      const grey = follows()
+      Object.assign(currencyBox.style, { borderColor: grey ? '#9ca3af' : '#e11d48', background: grey ? 'rgba(156, 163, 175, 0.15)' : 'rgba(225, 29, 72, 0.08)' })
+      currencyBox.querySelectorAll('span').forEach((part) => { part.style.background = grey ? '#9ca3af' : '#e11d48' })
+      panel.querySelector('label[data-currency]').hidden = !amountBox || selected !== currencyBox
+      panel.querySelector('[data-after]').checked = grey
     }
     boxes.forEach(place)
     preview.addEventListener('load', () => boxes.forEach(place), { once: true })
@@ -143,17 +133,11 @@
     }
 
     panel.addEventListener('input', (event) => {
-      const { currencyKey } = event.target.dataset
-      if (currencyKey) {
-        if (currencyKey === 'points') {
-          if (!(event.target.value > 0)) return
-          currencyBox.dataset.size = Math.round(event.target.value / pointsPerHeight * 10000) / 10000
-        } else {
-          currencyBox.dataset[currencyKey] = event.target.value
-        }
-        save(currencyBox)
-        clearTimeout(timer)
-        timer = setTimeout(refresh, 400)
+      if ('after' in event.target.dataset) {
+        amountBox.dataset.currencyAfter = event.target.checked
+        showCurrency()
+        save(amountBox)
+        refresh()
         return
       }
       const { key } = event.target.dataset
@@ -164,7 +148,6 @@
         selected.dataset[key] = event.target.type === 'checkbox' ? event.target.checked : event.target.value
       }
       place(selected)
-      if (key === 'currencyAfter') showCurrency()
       // Keep the form current at once; only the preview waits for typing to stop.
       save(selected)
       clearTimeout(timer)

@@ -6,8 +6,8 @@
   recipient and any other text field on the card); they are never saved.
 - The amount's `currency_after` setting draws the currency right after the amount,
   whatever its alignment; without it, an amount not aligned right carries it as
-  before. The editor offers it as a checkbox, hides the currency box while it is
-  on and sets the currency's font, size and colour beside the amount.
+  before. The editor offers it as a checkbox on the currency, whose box then shows
+  grey: it still sets the currency's font, size and colour.
 - The amount on a card stays on one line, shrinking to its box when too wide;
   `card_amount_thousands_separator` sets its thousands separator. An amount not
   aligned right carries its currency right after it.
