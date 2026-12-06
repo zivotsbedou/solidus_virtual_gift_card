@@ -30,13 +30,23 @@ describe Spree::GiftCardMailer, type: :mailer do
       end
     end
 
-    it 'attaches the card image when enabled' do
+    it 'names the store in the subject' do
+      expect(subject.subject).to eq("#{gift_card.line_item.order.store.name} Your gift card code")
+    end
+
+    it 'leaves the store out of a subject whose translation does' do
+      I18n.backend.store_translations(:en, spree: { gift_card_mailer: { gift_card_email: { subject: 'Your gift card' } } })
+
+      expect(subject.subject).to eq('Your gift card')
+    ensure
+      I18n.backend.reload!
+    end
+
+    it 'shows the card image in the message and attaches it when enabled' do
       stub_spree_preferences(SolidusVirtualGiftCard::Config, card_image: true)
 
-      attachment = subject.attachments.sole
-      expect(attachment).to be_inline
-      expect(attachment.mime_type).to eq('image/png')
-      expect(attachment.filename).to eq("gift-card-#{gift_card.formatted_redemption_code}.png")
+      inline, attached = subject.attachments.partition(&:inline?)
+      expect([inline, attached]).to all(contain_exactly(have_attributes(mime_type: 'image/png', filename: "gift-card-#{gift_card.formatted_redemption_code}.png")))
     end
 
     it 'attaches nothing by default' do
