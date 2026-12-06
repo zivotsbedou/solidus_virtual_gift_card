@@ -11,6 +11,7 @@ en:
 
         preview: Preview
         sample_hint: Sample texts change only the preview.
+        currency_after_amount: Currency after the amount
         reset_layout: Use the default layout
         font: Font
         font_size: Size (pt)
