@@ -96,6 +96,19 @@ describe Spree::VirtualGiftCard do
     it 'returns true' do
       expect(subject).to be_truthy
     end
+
+    context 'when the admin already cancelled the item and refunded the order' do
+      before { Spree::OrderCancellations.new(order).short_ship([gift_card.inventory_unit]) }
+
+      it 'deactivates the gift card' do
+        expect(subject).to be_truthy
+        expect(gift_card.reload).to be_deactivated
+      end
+
+      it 'does not refund the order again' do
+        expect { subject }.not_to change(Spree::Reimbursement, :count)
+      end
+    end
   end
 
   describe '#make_redeemable!' do
