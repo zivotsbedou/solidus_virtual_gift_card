@@ -6,6 +6,11 @@ module SolidusVirtualGiftCard
 
     handle :order_finalized, with: :deliver, id: :gift_cards_finalized
     handle :order_recalculated, with: :deliver, id: :gift_cards_recalculated
+    handle :order_canceled, with: :cancel, id: :gift_cards_canceled
+
+    def cancel(event)
+      event[:order].gift_cards.find_each(&:invalidate!)
+    end
 
     def deliver(event)
       order = event[:order]

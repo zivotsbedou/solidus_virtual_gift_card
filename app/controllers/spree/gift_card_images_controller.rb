@@ -16,7 +16,7 @@ module Spree
 
     def downloadable?(gift_card)
       SolidusVirtualGiftCard::Config.card_image &&
-        gift_card.redeemable? && !gift_card.deactivated? &&
+        gift_card.redeemable? && !gift_card.deactivated? && !gift_card.purchase_canceled? &&
         ActiveSupport::SecurityUtils.secure_compare(gift_card.order.guest_token.to_s, params[:token].to_s)
     end
   end

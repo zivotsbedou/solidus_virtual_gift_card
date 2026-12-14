@@ -58,11 +58,18 @@ class Spree::VirtualGiftCard < Spree::Base
     deactivated_at.present?
   end
 
+  def purchase_canceled?
+    order&.canceled? || inventory_unit&.canceled?
+  end
+
+  def available?
+    redeemable? && !redeemed? && !deactivated? && !purchase_canceled? && (!order || order.paid?)
+  end
+
   def redeem(redeemer)
     with_lock do
-      return false unless redeemer && redeemable? && !redeemed? && !deactivated?
+      return false unless redeemer && available?
       return false if amount_remaining <= 0 || amount_authorized.positive?
-      return false if order && (!order.paid? || order.canceled?)
 
       create_store_credit!(amount: amount_remaining, currency: currency, memo: memo,
         user: redeemer, created_by: redeemer, action_originator: self, category: store_credit_category)
@@ -71,16 +78,37 @@ class Spree::VirtualGiftCard < Spree::Base
   end
 
   def make_redeemable!(purchaser:, inventory_unit: nil)
+    return false if deactivated? || purchase_canceled? || inventory_unit&.canceled?
+
     update!(redeemable: true, purchaser: purchaser, inventory_unit: inventory_unit, redemption_code: redemption_code || generate_unique_redemption_code)
   end
 
+  # Solidus owns the cancellation and refund. Its callbacks only retire the card.
+  def invalidate!(unit: nil)
+    with_lock do
+      return false if deactivated?
+
+      unit ||= inventory_unit
+      update!(redeemable: false, deactivated_at: Time.current, inventory_unit: unit,
+        action: INVALIDATE_ACTION, action_amount: amount_remaining, action_authorization_code: nil,
+        action_originator: unit || order)
+      if cancellation_needs_review?
+        Rails.logger.warn("Canceled gift card #{id} needs manual review for existing use or authorization")
+      end
+      true
+    end
+  end
+
+  def cancellation_needs_review?
+    redeemed? || amount_used.positive? || amount_authorized.positive?
+  end
+
   def deactivate
-    update(redeemable: false, deactivated_at: Time.zone.now) &&
-      cancel_and_reimburse_inventory_unit
+    invalidate! && (purchase_canceled? || cancel_and_reimburse_inventory_unit)
   end
 
   def can_deactivate?
-    order.completed? && order.paid? && !deactivated?
+    order.completed? && order.paid? && !deactivated? && !purchase_canceled?
   end
 
   def memo
@@ -148,8 +176,7 @@ class Spree::VirtualGiftCard < Spree::Base
 
   def send_email(force: false)
     with_lock do
-      return unless redeemable? && !deactivated? && !redeemed? && (force || sent_at.nil?)
-      return if order && (!order.paid? || order.canceled?)
+      return unless available? && (force || sent_at.nil?)
       return if !force && send_email_at && send_email_at > Date.current
 
       Spree::GiftCardMailer.gift_card_email(self).deliver_later
@@ -180,6 +207,7 @@ class Spree::VirtualGiftCard < Spree::Base
     authorization_code = options[:action_authorization_code]
     if authorization_code
       if events.find_by(action: AUTHORIZE_ACTION, authorization_code:)
+        return false unless available?
         return false if events.exists?(action: VOID_ACTION, authorization_code: authorization_code)
         return true
       end
@@ -203,7 +231,7 @@ class Spree::VirtualGiftCard < Spree::Base
   end
 
   def validate_authorization(amount, order_currency)
-    if !redeemable? || redeemed? || deactivated? || amount.to_d <= 0 || (order && (!order.paid? || order.canceled?))
+    if !available? || amount.to_d <= 0
       errors.add(:base, I18n.t('spree.virtual_gift_card.unable_to_find'))
     elsif amount_remaining.to_d < amount.to_d
       errors.add(:base, I18n.t('spree.virtual_gift_card.insufficient_funds'))
@@ -353,7 +381,8 @@ class Spree::VirtualGiftCard < Spree::Base
   end
 
   def store_event
-    return unless saved_change_to_amount? || saved_change_to_amount_used? || saved_change_to_amount_authorized? || saved_change_to_amount_unused? || [ELIGIBLE_ACTION, INVALIDATE_ACTION].include?(action)
+    return unless saved_change_to_amount? || saved_change_to_amount_used? || saved_change_to_amount_authorized? ||
+      saved_change_to_amount_unused? || action == ELIGIBLE_ACTION || (action == INVALIDATE_ACTION && saved_change_to_deactivated_at?)
 
     event = if action
               events.build(action:)

@@ -54,8 +54,17 @@ not the original order total.
   setting existed stay multi-use.
 - Gateway mutations lock the card. Captures and voids are idempotent; cumulative
   refunds cannot exceed a capture. Refunds restore the existing card by default.
-- An original purchase that becomes unpaid or canceled cannot fund new payments.
-  Review refunds of already-spent gift-card purchases manually.
+- Canceling an inventory unit invalidates just its card, even before payment.
+  Canceling an order invalidates every card the order sold. Solidus handles
+  reimbursements separately. Cards used to pay for that order retain the normal
+  refund behavior. An unpaid or canceled purchase cannot fund a new payment.
+
+Run `bin/rails solidus_virtual_gift_card:reconcile_cancellations` to list cards
+from historical cancellations. Run
+`bin/rails 'solidus_virtual_gift_card:reconcile_cancellations[apply]'` to
+invalidate those cards. Repeating the task is safe. It reports cards with
+existing spending, reservations or store credit for manual review, even after
+invalidation. It never issues a refund or reverses past spending.
 
 If scheduled delivery is configured in the admin, run
 `solidus_virtual_gift_card:send_current_emails` daily; it catches overdue unsent
