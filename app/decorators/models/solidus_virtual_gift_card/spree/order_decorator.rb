@@ -30,7 +30,7 @@ module SolidusVirtualGiftCard
         normalized = ::Spree::RedemptionCodeGenerator.format_redemption_code_for_lookup(code.to_s)
         card = ::Spree::VirtualGiftCard.find_by(redemption_code: normalized, currency: currency,
           redeemable: true, redeemed_at: nil, deactivated_at: nil)
-        unless card && card.amount_remaining.positive?
+        unless card&.available? && card.amount_remaining.positive?
           errors.add(:base, I18n.t('spree.virtual_gift_card.unable_to_find'))
           return false
         end
@@ -59,7 +59,9 @@ module SolidusVirtualGiftCard
           gift_card.with_lock do
             next if gift_card.deactivated? || gift_card.redeemed?
             unless gift_card.redeemable?
-              unit = gift_card.line_item.inventory_units.detect { |item| item.gift_card.nil? }
+              units = gift_card.line_item.inventory_units
+              unit = gift_card.inventory_unit || units.not_canceled.where.missing(:gift_card).first
+              next if !unit && units.canceled.exists?
               gift_card.make_redeemable!(purchaser: user, inventory_unit: unit)
             end
           end
@@ -115,6 +117,7 @@ module SolidusVirtualGiftCard
       def matching_gift_cards
         @matching_gift_cards = ::Spree::VirtualGiftCard
                                .where(currency:, redemption_code: format_redemption_codes_for_lookup, redeemable: true, redeemed_at: nil, deactivated_at: nil)
+                               .preload(:inventory_unit, :order).select(&:available?)
                                .sort_by do |virtual_gift_card|
                                  # Single-use cards pay first; multi-use cards keep what they don't pay.
                                  [virtual_gift_card.multi_use? ? 1 : 0,

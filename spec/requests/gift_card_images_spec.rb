@@ -23,6 +23,13 @@ describe 'Gift card image download', type: :request do
     expect(response).to have_http_status(:not_found)
   end
 
+  it 'hides a canceled unit even if its card is still marked redeemable' do
+    gift_card.inventory_unit.update_column(:state, 'canceled')
+    get "/gift_cards/#{gift_card.id}/card", params: { token: token }
+
+    expect(response).to have_http_status(:not_found)
+  end
+
   it 'hides an unpaid card' do
     gift_card.update!(redeemable: false)
     get "/gift_cards/#{gift_card.id}/card", params: { token: token }

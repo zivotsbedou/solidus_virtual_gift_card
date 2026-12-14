@@ -3,6 +3,8 @@
 class Spree::GiftCardMailer < Spree::BaseMailer
   def gift_card_email(gift_card)
     @gift_card = gift_card.respond_to?(:id) ? gift_card : Spree::VirtualGiftCard.find(gift_card)
+    return if @gift_card.deactivated? || @gift_card.purchase_canceled?
+
     @order = @gift_card.line_item.order
 
     store = @order.store
